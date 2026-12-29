@@ -35,7 +35,6 @@
     }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
     .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
     .stat .label { font-size: 12px; color: var(--muted); }
     .stat .val { font-size: 24px; font-weight: 700; margin-top: 4px; color: var(--accent); }
@@ -54,7 +53,8 @@
     .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #1e293b; }
     .pill.rowing { background: #14532d; color: #86efac; }
     .pill.armed { background: #451a03; color: #fcd34d; }
-    .log { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 20px; }
+    .log { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 20px; word-break: break-word; }
+    .log.err { color: #fca5a5; font-weight: 600; }
     details.card summary {
       cursor: pointer;
       font-weight: 700;
@@ -164,6 +164,26 @@
 
   <script>
     // ============================================================
+    // RUNTIME ERROR CAPTURE (Surface failures in #logLine)
+    // ============================================================
+    function setLog(msg, isError) {
+      const el = document.getElementById('logLine');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = isError ? 'log err' : 'log';
+    }
+
+    window.addEventListener('error', function (ev) {
+      const loc = ev.lineno ? ' (line ' + ev.lineno + ')' : '';
+      setLog('Error: ' + (ev.message || 'Unknown script error') + loc, true);
+    });
+
+    window.addEventListener('unhandledrejection', function (ev) {
+      const reason = ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason || 'Promise rejection');
+      setLog('Async error: ' + reason, true);
+    });
+
+    // ============================================================
     // CONFIG & PER-USER PROFILES (Persisted on Device)
     // ============================================================
     const EXEC_URL = 'https://script.google.com/macros/s/AKfycbwHdwtxqvOUlbK2lmen-Hqr776taK6SMnF2T9ByGb8segQAKxMPFhSJ85cdI0AL11Sm/exec';
@@ -176,36 +196,61 @@
       Jos:    { audio: true, wuSec: 180, mainSec: 900, cdSec: 180, wuSpm: 22, mainSpm: 28, cdSpm: 20, threshold: 11.5 },
     };
 
-    function loadProfiles() {
-      const base = structuredClone(DEFAULT_PROFILES);
-      try {
-        const raw = localStorage.getItem(PROFILES_KEY);
-        if (!raw) return base;
-        const parsed = JSON.parse(raw);
-        for (const name of Object.keys(base)) {
-          if (parsed && typeof parsed[name] === 'object') {
-            base[name] = { ...base[name], ...parsed[name] };
-            base[name].threshold = clampNum(base[name].threshold, 9.0, 15.0, 11.5);
-          }
-        }
-      } catch (_) {}
-      return base;
-    }
-
-    function saveProfiles() {
-      try { localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles)); } catch (_) {}
+    function cloneObj(obj) {
+      return JSON.parse(JSON.stringify(obj));
     }
 
     function clampNum(val, min, max, fallback) {
       const n = Number(val);
-      if (!Number.isFinite(n)) return fallback;
+      if (!isFinite(n)) return fallback;
       return Math.min(max, Math.max(min, n));
     }
 
+    let storageAvailable = true;
+    function checkStorage() {
+      try {
+        const k = '__proteus_test__';
+        localStorage.setItem(k, '1');
+        localStorage.removeItem(k);
+        storageAvailable = true;
+      } catch (_) {
+        storageAvailable = false;
+      }
+      return storageAvailable;
+    }
+
+    function loadProfiles() {
+      const base = cloneObj(DEFAULT_PROFILES);
+      try {
+        const raw = localStorage.getItem(PROFILES_KEY);
+        if (!raw) return base;
+        const parsed = JSON.parse(raw);
+        const names = Object.keys(base);
+        for (let i = 0; i < names.length; i++) {
+          const name = names[i];
+          if (parsed && typeof parsed[name] === 'object') {
+            base[name] = Object.assign({}, base[name], parsed[name]);
+            base[name].threshold = clampNum(base[name].threshold, 9.0, 15.0, 11.5);
+          }
+        }
+      } catch (err) {
+        setLog('Settings load warning: ' + (err.message || err), true);
+      }
+      return base;
+    }
+
+    function saveProfiles() {
+      try {
+        localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+      } catch (err) {
+        setLog('Settings not saved (storage blocked): ' + (err.message || err), true);
+      }
+    }
+
+    checkStorage();
     let profiles = loadProfiles();
     let activeUser = 'Ashton';
-    // Snapshot captured on Start so mid-session edits never alter an active workout
-    let sessionConfig = structuredClone(profiles[activeUser]);
+    let sessionConfig = cloneObj(profiles[activeUser]);
 
     // ============================================================
     // AUDIO MODULE (Self-Contained, Fail-Safe, Data-First)
@@ -224,21 +269,424 @@
       end: './session%20end.wav',
     };
 
-    const AUDIO_SUPPRESS_PAD_SEC = 1.5; // Suppress stroke 1.5s BEFORE start & 1.5s AFTER end
+    const AUDIO_SUPPRESS_PAD_SEC = 1.5;
 
     let audioCtx = null;
-    let audioBuffers = {
-      stroke: null,
-      warmup: null,
-      main: null,
-      cooldown: null,
-      end: null,
-    };
-    let audioPreloadPromise = null;
+    let audioBuffers = { stroke: null, warmup: null, main: null, cooldown: null, end: null };
+    let audioPreloadStarted = false;
 
-    let suppressStrokeUntil = 0;       // AudioContext time (sec)
-    let upcomingAnnouncementAt = 0;    // AudioContext time (sec)
-    let patternLockedForAudio = false; // True only after rowing pattern is confirmed
-    let warmupAnnounced = false;       // Prevents warmup.wav firing more than once per session
+    let suppressStrokeUntil = 0;
+    let upcomingAnnouncementAt = 0;
+    let patternLockedForAudio = false;
+    let warmupAnnounced = false;
 
-    function
+    function ensureAudioContext() {
+      try {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return null;
+          audioCtx = new Ctx();
+        }
+        if (audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+          const p = audioCtx.resume();
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        }
+        return audioCtx;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function unlockAndPreloadAudio() {
+      try {
+        suppressStrokeUntil = 0;
+        upcomingAnnouncementAt = 0;
+        patternLockedForAudio = false;
+        warmupAnnounced = false;
+
+        const ctx = ensureAudioContext();
+        if (!ctx || audioPreloadStarted) return;
+        audioPreloadStarted = true;
+
+        const entries = Object.keys(AUDIO_FILES);
+        for (let i = 0; i < entries.length; i++) {
+          const key = entries[i];
+          const url = AUDIO_FILES[key];
+          fetch(url, { cache: 'force-cache' })
+            .then(function (res) { return res.ok ? res.arrayBuffer() : null; })
+            .then(function (arr) {
+              if (!arr || !audioCtx) return null;
+              return new Promise(function (resolve) {
+                try {
+                  const decoded = audioCtx.decodeAudioData(
+                    arr,
+                    function (buf) { resolve(buf); },
+                    function () { resolve(null); }
+                  );
+                  if (decoded && typeof decoded.then === 'function') {
+                    decoded.then(resolve).catch(function () { resolve(null); });
+                  }
+                } catch (_) {
+                  resolve(null);
+                }
+              });
+            })
+            .then(function (buf) {
+              if (buf) audioBuffers[key] = buf;
+            })
+            .catch(function () {
+              audioBuffers[key] = null;
+            });
+        }
+      } catch (_) {}
+    }
+
+    function onRowingPatternLocked(gainVal) {
+      try {
+        patternLockedForAudio = true;
+        if (!warmupAnnounced) {
+          warmupAnnounced = true;
+          playPhaseAnnouncement('warmup', gainVal == null ? 1.0 : gainVal);
+        }
+      } catch (_) {}
+    }
+
+    function setUpcomingAnnouncement(secondsFromNow) {
+      try {
+        const ctx = ensureAudioContext();
+        if (!ctx) return;
+        const sec = Math.max(0, Number(secondsFromNow) || 0);
+        upcomingAnnouncementAt = ctx.currentTime + sec;
+      } catch (_) {}
+    }
+
+    function isStrokeSuppressed(now) {
+      if (!patternLockedForAudio) return true;
+      if (now < suppressStrokeUntil) return true;
+      if (upcomingAnnouncementAt > 0 && now >= upcomingAnnouncementAt - AUDIO_SUPPRESS_PAD_SEC) {
+        return true;
+      }
+      return false;
+    }
+
+    function playStrokeCue(gainVal) {
+      try {
+        if (!sessionConfig || !sessionConfig.audio) return;
+        const ctx = ensureAudioContext();
+        const buf = audioBuffers.stroke;
+        if (!ctx || !buf || ctx.state !== 'running') return;
+
+        const now = ctx.currentTime;
+        if (isStrokeSuppressed(now)) return;
+
+        const src = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        src.buffer = buf;
+        gain.gain.setValueAtTime(gainVal == null ? 1.0 : gainVal, now);
+
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(now);
+      } catch (_) {}
+    }
+
+    function playPhaseAnnouncement(phaseKey, gainVal) {
+      try {
+        if (!sessionConfig || !sessionConfig.audio) return;
+        const ctx = ensureAudioContext();
+        const buf = audioBuffers[phaseKey];
+        if (!ctx || !buf || ctx.state !== 'running') return;
+
+        const tStart = ctx.currentTime;
+        const tEnd = tStart + buf.duration;
+
+        upcomingAnnouncementAt = 0;
+        suppressStrokeUntil = Math.max(suppressStrokeUntil, tEnd + AUDIO_SUPPRESS_PAD_SEC);
+
+        const src = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        src.buffer = buf;
+        gain.gain.setValueAtTime(gainVal == null ? 1.0 : gainVal, tStart);
+
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(tStart);
+      } catch (_) {}
+    }
+
+    function playSessionEndAndResetAudio(gainVal) {
+      try {
+        patternLockedForAudio = false;
+        upcomingAnnouncementAt = 0;
+        playPhaseAnnouncement('end', gainVal == null ? 1.0 : gainVal);
+        warmupAnnounced = false;
+      } catch (_) {}
+    }
+
+    // ============================================================
+    // TRACKER STATE, PATTERN LOCK & PHASE SCHEDULER
+    // ============================================================
+    let state = 'IDLE';
+    let sessionStartMs = 0;
+    let activeRowingSec = 0;
+    let lastTickMs = 0;
+    let strokeCount = 0;
+    let strokeTimestamps = [];
+    let recentPeaks = 0;
+    let lastPeakMs = 0;
+    let nextCadenceMs = 0;
+    let phaseTimerId = null;
+    let announcedMain = false;
+    let announcedCooldown = false;
+    let lastAccelZ = 0;
+
+    function getActiveConfig() {
+      return state === 'IDLE' ? profiles[activeUser] : sessionConfig;
+    }
+
+    function getPhaseInfo(elapsedSec) {
+      const p = getActiveConfig();
+      if (elapsedSec < p.wuSec) {
+        return { key: 'warmup', label: 'Warm-Up', targetSpm: p.wuSpm, remaining: p.wuSec - elapsedSec, nextAt: p.wuSec };
+      }
+      if (elapsedSec < p.wuSec + p.mainSec) {
+        return { key: 'main', label: 'Main', targetSpm: p.mainSpm, remaining: p.wuSec + p.mainSec - elapsedSec, nextAt: p.wuSec + p.mainSec };
+      }
+      return { key: 'cooldown', label: 'Cool-Down', targetSpm: p.cdSpm, remaining: Math.max(0, p.wuSec + p.mainSec + p.cdSec - elapsedSec), nextAt: null };
+    }
+
+    function handleMotion(e) {
+      if (state !== 'ARMED' && state !== 'ROWING' && state !== 'AUTO-PAUSED') return;
+      const acc = e.accelerationIncludingGravity || e.acceleration;
+      if (!acc) return;
+      const z = Number(acc.z || 0);
+      lastAccelZ = z;
+      const thresh = sessionConfig.threshold;
+      document.getElementById('accelVal').textContent = z.toFixed(1) + ' / ' + thresh.toFixed(1);
+
+      const now = performance.now();
+      if (Math.abs(z) > thresh && now - lastPeakMs > 450) {
+        lastPeakMs = now;
+        recentPeaks += 1;
+        strokeCount += 1;
+        strokeTimestamps.push(now);
+        strokeTimestamps = strokeTimestamps.filter(function (t) { return now - t < 15000; });
+
+        if (state === 'ARMED' && recentPeaks >= 3) {
+          state = 'ROWING';
+          lastTickMs = now;
+          nextCadenceMs = now;
+          onRowingPatternLocked(1.0);
+          setLog('Rowing pattern locked — Warm-Up started.');
+        } else if (state === 'AUTO-PAUSED' && recentPeaks >= 2) {
+          state = 'ROWING';
+          lastTickMs = now;
+          setLog('Resumed rowing.');
+        }
+      }
+    }
+
+    function tickLoop() {
+      const now = performance.now();
+      const dtSec = lastTickMs ? (now - lastTickMs) / 1000 : 0;
+      lastTickMs = now;
+
+      if (state === 'ROWING') {
+        activeRowingSec += dtSec;
+        const phase = getPhaseInfo(activeRowingSec);
+
+        if (phase.nextAt !== null && phase.remaining <= 1.5) {
+          setUpcomingAnnouncement(phase.remaining);
+        }
+
+        if (phase.key === 'main' && !announcedMain) {
+          announcedMain = true;
+          playPhaseAnnouncement('main', 1.0);
+        }
+        if (phase.key === 'cooldown' && !announcedCooldown) {
+          announcedCooldown = true;
+          playPhaseAnnouncement('cooldown', 1.0);
+        }
+
+        const intervalMs = 60000 / Math.max(10, phase.targetSpm);
+        if (now >= nextCadenceMs) {
+          playStrokeCue(1.0);
+          nextCadenceMs = now + intervalMs;
+        }
+
+        if (lastPeakMs && now - lastPeakMs > 6000) {
+          state = 'AUTO-PAUSED';
+          recentPeaks = 0;
+          setLog('Auto-paused (no motion detected).');
+        }
+      }
+
+      renderHud();
+    }
+
+    function setSettingsDisabled(disabled) {
+      document.getElementById('userSelect').disabled = disabled;
+      document.getElementById('audioToggle').disabled = disabled;
+      document.getElementById('wuMinInput').disabled = disabled;
+      document.getElementById('mainMinInput').disabled = disabled;
+      document.getElementById('cdMinInput').disabled = disabled;
+      document.getElementById('wuSpmInput').disabled = disabled;
+      document.getElementById('mainSpmInput').disabled = disabled;
+      document.getElementById('cdSpmInput').disabled = disabled;
+      document.getElementById('thresholdSlider').disabled = disabled;
+      document.getElementById('resetProfileBtn').disabled = disabled;
+      document.getElementById('settingsLockNote').textContent = disabled
+        ? 'Locked during session · Edits resume after End'
+        : 'Saved on device · Applies next session';
+    }
+
+    function startSession() {
+      try {
+        sessionConfig = cloneObj(profiles[activeUser]);
+
+        if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') {
+          const req = DeviceMotionEvent.requestPermission();
+          if (req && typeof req.catch === 'function') req.catch(function () {});
+        }
+        unlockAndPreloadAudio();
+
+        state = 'ARMED';
+        sessionStartMs = Date.now();
+        activeRowingSec = 0;
+        lastTickMs = performance.now();
+        strokeCount = 0;
+        strokeTimestamps = [];
+        recentPeaks = 0;
+        lastPeakMs = 0;
+        announcedMain = false;
+        announcedCooldown = false;
+
+        window.addEventListener('devicemotion', handleMotion, { passive: true });
+        clearInterval(phaseTimerId);
+        phaseTimerId = setInterval(tickLoop, 200);
+
+        document.getElementById('startBtn').disabled = true;
+        document.getElementById('endBtn').disabled = false;
+        setSettingsDisabled(true);
+        setLog('Armed — start rowing to lock pattern and cues.');
+        renderHud();
+      } catch (err) {
+        setLog('Start failed: ' + (err.message || err), true);
+      }
+    }
+
+    async function endSession() {
+      try {
+        clearInterval(phaseTimerId);
+        phaseTimerId = null;
+        window.removeEventListener('devicemotion', handleMotion);
+
+        playSessionEndAndResetAudio(1.0);
+
+        const payload = {
+          token: API_TOKEN,
+          rower: activeUser,
+          startedAt: new Date(sessionStartMs).toISOString(),
+          endedAt: new Date().toISOString(),
+          durationSec: Math.round(activeRowingSec),
+          strokes: strokeCount,
+          threshold: sessionConfig.threshold,
+        };
+
+        state = 'IDLE';
+        document.getElementById('startBtn').disabled = false;
+        document.getElementById('endBtn').disabled = true;
+        setSettingsDisabled(false);
+
+        enqueuePayload(payload);
+        await flushQueue();
+        renderHud();
+      } catch (err) {
+        setLog('End session error: ' + (err.message || err), true);
+      }
+    }
+
+    // ============================================================
+    // OFFLINE QUEUE & SHEETS SYNC
+    // ============================================================
+    function loadQueue() {
+      try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); }
+      catch (_) { return []; }
+    }
+    function saveQueue(q) {
+      try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); }
+      catch (err) { setLog('Queue save failed: ' + (err.message || err), true); }
+    }
+    function enqueuePayload(item) {
+      const q = loadQueue();
+      q.push(item);
+      saveQueue(q);
+    }
+    async function flushQueue() {
+      const q = loadQueue();
+      if (!q.length) {
+        setLog('Queue empty — nothing to sync.');
+        return;
+      }
+      const remaining = [];
+      for (let i = 0; i < q.length; i++) {
+        const item = q[i];
+        try {
+          const res = await fetch(EXEC_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(item),
+          });
+          if (!res.ok) remaining.push(item);
+        } catch (_) {
+          remaining.push(item);
+        }
+      }
+      saveQueue(remaining);
+      setLog(remaining.length ? ('Queued (' + remaining.length + ' pending).') : 'Session synced to Rower sheet.');
+    }
+
+    // ============================================================
+    // UI BINDINGS & SETTINGS SYNC
+    // ============================================================
+    function fmtTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }
+
+    function syncSettingsInputsFromProfile() {
+      const p = profiles[activeUser];
+      document.getElementById('settingsUserLabel').textContent = activeUser;
+      document.getElementById('audioToggle').checked = Boolean(p.audio);
+      document.getElementById('wuMinInput').value = (p.wuSec / 60).toFixed(1).replace(/\.0$/, '');
+      document.getElementById('mainMinInput').value = (p.mainSec / 60).toFixed(1).replace(/\.0$/, '');
+      document.getElementById('cdMinInput').value = (p.cdSec / 60).toFixed(1).replace(/\.0$/, '');
+      document.getElementById('wuSpmInput').value = String(p.wuSpm);
+      document.getElementById('mainSpmInput').value = String(p.mainSpm);
+      document.getElementById('cdSpmInput').value = String(p.cdSpm);
+      document.getElementById('thresholdSlider').value = String(p.threshold);
+      document.getElementById('thresholdReadout').textContent = Number(p.threshold).toFixed(1);
+      document.getElementById('totalSessionReadout').textContent = fmtTime(p.wuSec + p.mainSec + p.cdSec);
+    }
+
+    function saveSettingsFromInputs() {
+      if (state !== 'IDLE') return;
+      const p = profiles[activeUser];
+      p.audio = document.getElementById('audioToggle').checked;
+      p.wuSec = Math.round(clampNum(document.getElementById('wuMinInput').value, 0.5, 30, 3) * 60);
+      p.mainSec = Math.round(clampNum(document.getElementById('mainMinInput').value, 1, 90, 15) * 60);
+      p.cdSec = Math.round(clampNum(document.getElementById('cdMinInput').value, 0.5, 30, 3) * 60);
+      p.wuSpm = Math.round(clampNum(document.getElementById('wuSpmInput').value, 12, 45, 24));
+      p.mainSpm = Math.round(clampNum(document.getElementById('mainSpmInput').value, 12, 45, 30));
+      p.cdSpm = Math.round(clampNum(document.getElementById('cdSpmInput').value, 12, 45, 22));
+      p.threshold = clampNum(document.getElementById('thresholdSlider').value, 9.0, 15.0, 11.5);
+      saveProfiles();
+      document.getElementById('thresholdReadout').textContent = p.threshold.toFixed(1);
+      document.getElementById('totalSessionReadout').textContent = fmtTime(p.wuSec + p.mainSec + p.cdSec);
+      renderHud();
+    }
+
+    function renderHud() {
+      const badge = document.getElementById('stateBadge');
+      badge.textContent = state;
+      badge.className = 'pill ' + (state === 'ROWING' ? 'rowing' : state === 'ARMED' ? 'armed
