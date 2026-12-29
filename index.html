@@ -468,12 +468,12 @@
       } catch {}
     }
 
-    function playTone(freq = 880, durationMs = 65, gainVal = 1) {
+    function playTone(freq = 1400, durationMs = 85, gainVal = 1) {
       if (!profiles[activeUser].audio || !audioCtx || audioCtx.state !== 'running') return;
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.type = 'sine';
+      osc.type = 'square';
       osc.frequency.setValueAtTime(freq, now);
       gain.gain.setValueAtTime(gainVal, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
