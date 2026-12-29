@@ -35,24 +35,42 @@
     }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
     .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
     .stat .label { font-size: 12px; color: var(--muted); }
     .stat .val { font-size: 24px; font-weight: 700; margin-top: 4px; color: var(--accent); }
-    button, select {
+    button, select, input[type="number"] {
       background: #1e293b;
       color: var(--text);
       border: 1px solid #334155;
       border-radius: 10px;
-      padding: 10px 14px;
+      padding: 10px 12px;
       font-size: 15px;
-      cursor: pointer;
     }
+    button, select { cursor: pointer; }
+    button:disabled, select:disabled, input:disabled { opacity: 0.5; cursor: not-allowed; }
     button.primary { background: #0284c7; border-color: #0ea5e9; font-weight: 600; }
     button.danger { background: #991b1b; border-color: #ef4444; }
     .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #1e293b; }
     .pill.rowing { background: #14532d; color: #86efac; }
     .pill.armed { background: #451a03; color: #fcd34d; }
     .log { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 20px; }
+    details.card summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 15px;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    details.card summary::-webkit-details-marker { display: none; }
+    .settings-body { margin-top: 14px; display: grid; gap: 14px; }
+    .field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+    .field input[type="number"] { width: 100%; }
+    .slider-row { display: grid; gap: 6px; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .muted-note { font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -89,27 +107,105 @@
       <div class="grid-3">
         <div class="stat"><div class="label">Elapsed</div><div id="elapsedVal" class="val">00:00</div></div>
         <div class="stat"><div class="label">Phase Left</div><div id="phaseLeftVal" class="val">—</div></div>
-        <div class="stat"><div class="label">Accel Z</div><div id="accelVal" class="val">0.0</div></div>
+        <div class="stat"><div class="label">Accel Z / Thresh</div><div id="accelVal" class="val">0.0 / 11.5</div></div>
       </div>
       <div id="logLine" class="log"></div>
     </div>
+
+    <details id="settingsCard" class="card">
+      <summary>
+        <span>Settings (<span id="settingsUserLabel">Ashton</span>)</span>
+        <span class="muted-note" id="settingsLockNote">Saved on device · Applies next session</span>
+      </summary>
+      <div class="settings-body">
+        <div class="grid-3">
+          <label class="field">Warm-Up (min)
+            <input id="wuMinInput" type="number" min="0.5" max="30" step="0.5" />
+          </label>
+          <label class="field">Main (min)
+            <input id="mainMinInput" type="number" min="1" max="90" step="1" />
+          </label>
+          <label class="field">Cool-Down (min)
+            <input id="cdMinInput" type="number" min="0.5" max="30" step="0.5" />
+          </label>
+        </div>
+
+        <div class="grid-3">
+          <label class="field">Warm-Up SPM
+            <input id="wuSpmInput" type="number" min="12" max="45" step="1" />
+          </label>
+          <label class="field">Main SPM
+            <input id="mainSpmInput" type="number" min="12" max="45" step="1" />
+          </label>
+          <label class="field">Cool-Down SPM
+            <input id="cdSpmInput" type="number" min="12" max="45" step="1" />
+          </label>
+        </div>
+
+        <div class="slider-row">
+          <div class="row">
+            <label for="thresholdSlider" style="font-size:13px;color:var(--muted);">
+              Peak Threshold Sensitivity (lower = more sensitive)
+            </label>
+            <strong id="thresholdReadout" style="color:var(--accent);font-size:14px;">11.5</strong>
+          </div>
+          <input id="thresholdSlider" type="range" min="9.0" max="15.0" step="0.5" value="11.5" />
+        </div>
+
+        <div class="row">
+          <div class="muted-note">
+            Total session length: <strong id="totalSessionReadout" style="color:var(--text);">21:00</strong>
+          </div>
+          <button id="resetProfileBtn" type="button">Reset Profile</button>
+        </div>
+      </div>
+    </details>
   </div>
 
   <script>
     // ============================================================
-    // CONFIG & PROFILES
+    // CONFIG & PER-USER PROFILES (Persisted on Device)
     // ============================================================
     const EXEC_URL = 'https://script.google.com/macros/s/AKfycbwHdwtxqvOUlbK2lmen-Hqr776taK6SMnF2T9ByGb8segQAKxMPFhSJ85cdI0AL11Sm/exec';
     const API_TOKEN = '(%gQ&{5<bbg_';
     const QUEUE_KEY = 'proteus_rower_queue_v1';
+    const PROFILES_KEY = 'proteus_rower_profiles_v1';
 
     const DEFAULT_PROFILES = {
-      Ashton: { audio: true, wuSec: 180, mainSec: 900, cdSec: 180, wuSpm: 24, mainSpm: 30, cdSpm: 22 },
-      Jos:    { audio: true, wuSec: 180, mainSec: 900, cdSec: 180, wuSpm: 22, mainSpm: 28, cdSpm: 20 },
+      Ashton: { audio: true, wuSec: 180, mainSec: 900, cdSec: 180, wuSpm: 24, mainSpm: 30, cdSpm: 22, threshold: 11.5 },
+      Jos:    { audio: true, wuSec: 180, mainSec: 900, cdSec: 180, wuSpm: 22, mainSpm: 28, cdSpm: 20, threshold: 11.5 },
     };
 
-    let profiles = structuredClone(DEFAULT_PROFILES);
+    function loadProfiles() {
+      const base = structuredClone(DEFAULT_PROFILES);
+      try {
+        const raw = localStorage.getItem(PROFILES_KEY);
+        if (!raw) return base;
+        const parsed = JSON.parse(raw);
+        for (const name of Object.keys(base)) {
+          if (parsed && typeof parsed[name] === 'object') {
+            base[name] = { ...base[name], ...parsed[name] };
+            base[name].threshold = clampNum(base[name].threshold, 9.0, 15.0, 11.5);
+          }
+        }
+      } catch (_) {}
+      return base;
+    }
+
+    function saveProfiles() {
+      try { localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles)); } catch (_) {}
+    }
+
+    function clampNum(val, min, max, fallback) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.min(max, Math.max(min, n));
+    }
+
+    let profiles = loadProfiles();
     let activeUser = 'Ashton';
+    // Snapshot captured on Start so mid-session edits never alter an active workout
+    let sessionConfig = structuredClone(profiles[activeUser]);
 
     // ============================================================
     // AUDIO MODULE (Self-Contained, Fail-Safe, Data-First)
@@ -145,355 +241,4 @@
     let patternLockedForAudio = false; // True only after rowing pattern is confirmed
     let warmupAnnounced = false;       // Prevents warmup.wav firing more than once per session
 
-    function ensureAudioContext() {
-      try {
-        if (!audioCtx) {
-          const Ctx = window.AudioContext || window.webkitAudioContext;
-          if (!Ctx) return null;
-          audioCtx = new Ctx();
-        }
-        if (audioCtx.state === 'suspended') {
-          audioCtx.resume().catch(() => {});
-        }
-        return audioCtx;
-      } catch (_) {
-        return null;
-      }
-    }
-
-    function unlockAndPreloadAudio() {
-      try {
-        suppressStrokeUntil = 0;
-        upcomingAnnouncementAt = 0;
-        patternLockedForAudio = false;
-        warmupAnnounced = false;
-
-        const ctx = ensureAudioContext();
-        if (!ctx) return;
-
-        if (!audioPreloadPromise) {
-          audioPreloadPromise = Promise.allSettled(
-            Object.entries(AUDIO_FILES).map(async ([key, url]) => {
-              try {
-                const res = await fetch(url, { cache: 'force-cache' });
-                if (!res.ok) return;
-                const arr = await res.arrayBuffer();
-                audioBuffers[key] = await ctx.decodeAudioData(arr);
-              } catch (_) {
-                audioBuffers[key] = null;
-              }
-            })
-          );
-        }
-      } catch (_) {}
-    }
-
-    function onRowingPatternLocked(gainVal = 1.0) {
-      try {
-        patternLockedForAudio = true;
-        if (!warmupAnnounced) {
-          warmupAnnounced = true;
-          playPhaseAnnouncement('warmup', gainVal);
-        }
-      } catch (_) {}
-    }
-
-    function setUpcomingAnnouncement(secondsFromNow) {
-      try {
-        const ctx = ensureAudioContext();
-        if (!ctx) return;
-        const sec = Math.max(0, Number(secondsFromNow) || 0);
-        upcomingAnnouncementAt = ctx.currentTime + sec;
-      } catch (_) {}
-    }
-
-    function isStrokeSuppressed(now) {
-      if (!patternLockedForAudio) return true;
-      if (now < suppressStrokeUntil) return true;
-      if (upcomingAnnouncementAt > 0 && now >= upcomingAnnouncementAt - AUDIO_SUPPRESS_PAD_SEC) {
-        return true;
-      }
-      return false;
-    }
-
-    function playStrokeCue(gainVal = 1.0) {
-      try {
-        if (!profiles?.[activeUser]?.audio) return;
-        const ctx = ensureAudioContext();
-        const buf = audioBuffers.stroke;
-        if (!ctx || !buf || ctx.state !== 'running') return;
-
-        const now = ctx.currentTime;
-        if (isStrokeSuppressed(now)) return;
-
-        const src = ctx.createBufferSource();
-        const gain = ctx.createGain();
-        src.buffer = buf;
-        gain.gain.setValueAtTime(gainVal, now);
-
-        src.connect(gain);
-        gain.connect(ctx.destination);
-        src.start(now);
-      } catch (_) {}
-    }
-
-    function playPhaseAnnouncement(phaseKey, gainVal = 1.0) {
-      try {
-        if (!profiles?.[activeUser]?.audio) return;
-        const ctx = ensureAudioContext();
-        const buf = audioBuffers[phaseKey];
-        if (!ctx || !buf || ctx.state !== 'running') return;
-
-        const tStart = ctx.currentTime;
-        const tEnd = tStart + buf.duration;
-
-        upcomingAnnouncementAt = 0;
-        suppressStrokeUntil = Math.max(suppressStrokeUntil, tEnd + AUDIO_SUPPRESS_PAD_SEC);
-
-        const src = ctx.createBufferSource();
-        const gain = ctx.createGain();
-        src.buffer = buf;
-        gain.gain.setValueAtTime(gainVal, tStart);
-
-        src.connect(gain);
-        gain.connect(ctx.destination);
-        src.start(tStart);
-      } catch (_) {}
-    }
-
-    function playSessionEndAndResetAudio(gainVal = 1.0) {
-      try {
-        patternLockedForAudio = false;
-        upcomingAnnouncementAt = 0;
-        playPhaseAnnouncement('end', gainVal);
-        warmupAnnounced = false;
-      } catch (_) {}
-    }
-
-    // ============================================================
-    // TRACKER STATE, PATTERN LOCK & PHASE SCHEDULER
-    // ============================================================
-    let state = 'IDLE'; // IDLE | ARMED | ROWING | AUTO-PAUSED
-    let sessionStartMs = 0;
-    let activeRowingSec = 0;
-    let lastTickMs = 0;
-    let strokeCount = 0;
-    let strokeTimestamps = [];
-    let recentPeaks = 0;
-    let lastPeakMs = 0;
-    let nextCadenceMs = 0;
-    let phaseTimerId = null;
-    let announcedMain = false;
-    let announcedCooldown = false;
-
-    function getPhaseInfo(elapsedSec) {
-      const p = profiles[activeUser];
-      if (elapsedSec < p.wuSec) {
-        return { key: 'warmup', label: 'Warm-Up', targetSpm: p.wuSpm, remaining: p.wuSec - elapsedSec, nextAt: p.wuSec };
-      }
-      if (elapsedSec < p.wuSec + p.mainSec) {
-        return { key: 'main', label: 'Main', targetSpm: p.mainSpm, remaining: p.wuSec + p.mainSec - elapsedSec, nextAt: p.wuSec + p.mainSec };
-      }
-      return { key: 'cooldown', label: 'Cool-Down', targetSpm: p.cdSpm, remaining: Math.max(0, p.wuSec + p.mainSec + p.cdSec - elapsedSec), nextAt: null };
-    }
-
-    function handleMotion(e) {
-      if (state !== 'ARMED' && state !== 'ROWING' && state !== 'AUTO-PAUSED') return;
-      const acc = e.accelerationIncludingGravity || e.acceleration;
-      if (!acc) return;
-      const z = Number(acc.z || 0);
-      document.getElementById('accelVal').textContent = z.toFixed(1);
-
-      const now = performance.now();
-      // Basic peak detection for drive cadence (tune threshold to mounting orientation)
-      if (Math.abs(z) > 13.5 && now - lastPeakMs > 450) {
-        lastPeakMs = now;
-        recentPeaks += 1;
-        strokeCount += 1;
-        strokeTimestamps.push(now);
-        strokeTimestamps = strokeTimestamps.filter(t => now - t < 15000);
-
-        if (state === 'ARMED' && recentPeaks >= 3) {
-          state = 'ROWING';
-          lastTickMs = now;
-          nextCadenceMs = now;
-          onRowingPatternLocked(1.0); // Hook 2: fires warmup.wav once on pattern lock
-          setLog('Rowing pattern locked — Warm-Up started.');
-        } else if (state === 'AUTO-PAUSED' && recentPeaks >= 2) {
-          state = 'ROWING';
-          lastTickMs = now;
-          setLog('Resumed rowing.');
-        }
-      }
-    }
-
-    function tickLoop() {
-      const now = performance.now();
-      const dtSec = lastTickMs ? (now - lastTickMs) / 1000 : 0;
-      lastTickMs = now;
-
-      if (state === 'ROWING') {
-        activeRowingSec += dtSec;
-        const phase = getPhaseInfo(activeRowingSec);
-
-        // Pre-announcement suppression hook (1.5s before next phase)
-        if (phase.nextAt !== null && phase.remaining <= 1.5) {
-          setUpcomingAnnouncement(phase.remaining);
-        }
-
-        if (phase.key === 'main' && !announcedMain) {
-          announcedMain = true;
-          playPhaseAnnouncement('main', 1.0); // Hook 4a
-        }
-        if (phase.key === 'cooldown' && !announcedCooldown) {
-          announcedCooldown = true;
-          playPhaseAnnouncement('cooldown', 1.0); // Hook 4b
-        }
-
-        // Cadence cue hook (suppressed until pattern lock & during ±1.5s announcement window)
-        const intervalMs = 60000 / Math.max(10, phase.targetSpm);
-        if (now >= nextCadenceMs) {
-          playStrokeCue(1.0); // Hook 3
-          nextCadenceMs = now + intervalMs;
-        }
-
-        // Auto-pause if no stroke peak for 6s
-        if (lastPeakMs && now - lastPeakMs > 6000) {
-          state = 'AUTO-PAUSED';
-          recentPeaks = 0;
-          setLog('Auto-paused (no motion detected).');
-        }
-      }
-
-      renderHud();
-    }
-
-    function startSession() {
-      if (typeof DeviceMotionEvent?.requestPermission === 'function') {
-        DeviceMotionEvent.requestPermission().catch(() => {});
-      }
-      unlockAndPreloadAudio(); // Hook 1: unlock & preload only
-
-      state = 'ARMED';
-      sessionStartMs = Date.now();
-      activeRowingSec = 0;
-      lastTickMs = performance.now();
-      strokeCount = 0;
-      strokeTimestamps = [];
-      recentPeaks = 0;
-      lastPeakMs = 0;
-      announcedMain = false;
-      announcedCooldown = false;
-
-      window.addEventListener('devicemotion', handleMotion, { passive: true });
-      clearInterval(phaseTimerId);
-      phaseTimerId = setInterval(tickLoop, 200);
-
-      document.getElementById('startBtn').disabled = true;
-      document.getElementById('endBtn').disabled = false;
-      setLog('Armed — start rowing to lock pattern and cues.');
-      renderHud();
-    }
-
-    async function endSession() {
-      clearInterval(phaseTimerId);
-      phaseTimerId = null;
-      window.removeEventListener('devicemotion', handleMotion);
-
-      playSessionEndAndResetAudio(1.0); // Hook 5
-
-      const payload = {
-        token: API_TOKEN,
-        rower: activeUser,
-        startedAt: new Date(sessionStartMs).toISOString(),
-        endedAt: new Date().toISOString(),
-        durationSec: Math.round(activeRowingSec),
-        strokes: strokeCount,
-      };
-
-      state = 'IDLE';
-      document.getElementById('startBtn').disabled = false;
-      document.getElementById('endBtn').disabled = true;
-
-      enqueuePayload(payload);
-      await flushQueue();
-      renderHud();
-    }
-
-    // ============================================================
-    // OFFLINE QUEUE & SHEETS SYNC
-    // ============================================================
-    function loadQueue() {
-      try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); }
-      catch (_) { return []; }
-    }
-    function saveQueue(q) {
-      try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch (_) {}
-    }
-    function enqueuePayload(item) {
-      const q = loadQueue();
-      q.push(item);
-      saveQueue(q);
-    }
-    async function flushQueue() {
-      const q = loadQueue();
-      if (!q.length) return;
-      const remaining = [];
-      for (const item of q) {
-        try {
-          const res = await fetch(EXEC_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(item),
-          });
-          if (!res.ok) remaining.push(item);
-        } catch (_) {
-          remaining.push(item);
-        }
-      }
-      saveQueue(remaining);
-      setLog(remaining.length ? `Queued (${remaining.length} pending).` : 'Session synced to Rower sheet.');
-    }
-
-    // ============================================================
-    // UI BINDINGS
-    // ============================================================
-    function setLog(msg) { document.getElementById('logLine').textContent = msg; }
-    function fmtTime(sec) {
-      const s = Math.max(0, Math.floor(sec));
-      return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-    }
-    function renderHud() {
-      const badge = document.getElementById('stateBadge');
-      badge.textContent = state;
-      badge.className = 'pill ' + (state === 'ROWING' ? 'rowing' : state === 'ARMED' ? 'armed' : '');
-
-      const phase = getPhaseInfo(activeRowingSec);
-      const spm = strokeTimestamps.length >= 2
-        ? Math.round((strokeTimestamps.length - 1) / ((strokeTimestamps.at(-1) - strokeTimestamps[0]) / 60000) || 0)
-        : 0;
-
-      document.getElementById('phaseVal').textContent = state === 'IDLE' ? '—' : phase.label;
-      document.getElementById('strokesVal').textContent = String(strokeCount);
-      document.getElementById('spmVal').textContent = `${spm} / ${phase.targetSpm}`;
-      document.getElementById('elapsedVal').textContent = fmtTime(activeRowingSec);
-      document.getElementById('phaseLeftVal').textContent = state === 'IDLE' ? '—' : fmtTime(phase.remaining);
-      document.getElementById('statusLine').textContent = `${activeUser} · Queue: ${loadQueue().length}`;
-    }
-
-    document.getElementById('userSelect').addEventListener('change', (e) => {
-      activeUser = e.target.value;
-      document.getElementById('audioToggle').checked = Boolean(profiles[activeUser].audio);
-      renderHud();
-    });
-    document.getElementById('audioToggle').addEventListener('change', (e) => {
-      profiles[activeUser].audio = e.target.checked;
-    });
-    document.getElementById('startBtn').addEventListener('click', startSession);
-    document.getElementById('endBtn').addEventListener('click', endSession);
-    document.getElementById('flushBtn').addEventListener('click', () => { flushQueue().then(renderHud); });
-
-    renderHud();
-  </script>
-</body>
-</html>
+    function
