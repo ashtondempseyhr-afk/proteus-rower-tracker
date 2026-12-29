@@ -468,7 +468,7 @@
       } catch {}
     }
 
-    function playTone(freq = 1400, durationMs = 85, gainVal = 1) {
+    function playTone(freq = 1400, durationMs = 300, gainVal = 1) {
       if (!profiles[activeUser].audio || !audioCtx || audioCtx.state !== 'running') return;
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
