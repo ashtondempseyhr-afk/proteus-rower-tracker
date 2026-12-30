@@ -2,691 +2,570 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Proteus PAR-5000</title>
-  <meta name="theme-color" content="#0b1120" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%230b1120'/%3E%3Ccircle cx='96' cy='96' r='58' fill='none' stroke='%2338bdf8' stroke-width='14'/%3E%3Cpath d='M62 114 L96 68 L130 114' fill='none' stroke='%2322c55e' stroke-width='14' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #0b1120;
-      --panel: #111827;
-      --border: #1f2937;
-      --text: #f3f4f6;
-      --muted: #9ca3af;
+      --card: #151f32;
+      --card-2: #0f172a;
+      --border: #283650;
+      --text: #f8fafc;
+      --muted: #94a3b8;
       --accent: #38bdf8;
       --ok: #22c55e;
       --warn: #f59e0b;
       --danger: #ef4444;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
+      padding: 16px;
       background: var(--bg);
       color: var(--text);
-      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
     }
-    .app { max-width: 680px; margin: 0 auto; display: grid; gap: 14px; }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
+    .app { max-width: 440px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
     }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
-    .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
-    .stat .label { font-size: 12px; color: var(--muted); }
-    .stat .val { font-size: 24px; font-weight: 700; margin-top: 4px; color: var(--accent); }
-    button, select, input[type="number"] {
-      background: #1e293b;
+    .title { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.01em; }
+    .icon-btn {
+      background: var(--card);
       color: var(--text);
-      border: 1px solid #334155;
+      border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 15px;
-    }
-    button, select { cursor: pointer; }
-    button:disabled, select:disabled, input:disabled { opacity: 0.5; cursor: not-allowed; }
-    button.primary { background: #0284c7; border-color: #0ea5e9; font-weight: 600; }
-    button.danger { background: #991b1b; border-color: #ef4444; }
-    .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #1e293b; }
-    .pill.rowing { background: #14532d; color: #86efac; }
-    .pill.armed { background: #451a03; color: #fcd34d; }
-    .log { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 20px; word-break: break-word; }
-    .log.err { color: #fca5a5; font-weight: 600; }
-    details.card summary {
+      padding: 9px 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
       cursor: pointer;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    .profiles {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .profile-btn {
+      padding: 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--muted);
+      font-size: 1rem;
       font-weight: 700;
-      font-size: 15px;
-      list-style: none;
+      cursor: pointer;
+    }
+    .profile-btn.active {
+      background: #0369a1;
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .summary-line {
+      margin-top: 12px;
+      font-size: 0.9rem;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: #334155;
+      color: #e2e8f0;
+    }
+    .pill.armed { background: #78350f; color: #fde68a; }
+    .pill.rowing { background: #14532d; color: #86efac; }
+    .pill.paused { background: #713f12; color: #fef08a; }
+    .ramp-sub {
+      margin-top: 6px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .primary-btn {
+      width: 100%;
+      padding: 24px 16px;
+      border: none;
+      border-radius: 16px;
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+    }
+    .btn-start { background: var(--ok); color: #052e16; }
+    .btn-end { background: var(--danger); color: #fff; }
+    .status-note {
+      margin-top: 10px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+      min-height: 20px;
+    }
+    .summary-card h2 {
+      margin: 0 0 10px;
+      font-size: 1rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
-    details.card summary::-webkit-details-marker { display: none; }
-    .settings-body { margin-top: 14px; display: grid; gap: 14px; }
-    .field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
-    .field input[type="number"] { width: 100%; }
-    .slider-row { display: grid; gap: 6px; }
-    input[type="range"] { width: 100%; accent-color: var(--accent); }
-    .muted-note { font-size: 12px; color: var(--muted); }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .stat {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+    }
+    .stat .k { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
+    .stat .v { font-size: 1.35rem; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .save-status {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+    .save-status.ok { border-color: var(--ok); color: #86efac; }
+    .save-status.err { border-color: var(--danger); color: #fca5a5; }
+    .queue-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.82rem;
+      color: #fde68a;
+    }
+    .small-btn {
+      background: #334155;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .drawer { display: none; }
+    .drawer.open { display: block; }
+    .field { margin-bottom: 10px; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .history-item {
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.82rem;
+      display: flex;
+      justify-content: space-between;
+    }
+    .history-item:last-child { border-bottom: none; }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
   <div class="app">
-    <div class="card row">
-      <div>
-        <h1 style="margin:0;font-size:20px;">Proteus PAR-5000 Tracker</h1>
-        <div id="statusLine" class="log">IDLE · Queue: 0</div>
-      </div>
-      <div class="row">
-        <select id="userSelect" aria-label="Rower profile">
-          <option value="Ashton">Ashton</option>
-          <option value="Jos">Jos</option>
-        </select>
-        <span id="stateBadge" class="pill">IDLE</span>
-      </div>
+    <div class="topbar">
+      <div class="title">Proteus PAR-5000</div>
+      <button class="icon-btn" onclick="toggleSettings()">Settings</button>
     </div>
 
+    <!-- Profile Selector & Compact Setup -->
     <div class="card">
-      <div class="row">
-        <button id="startBtn" class="primary">Start</button>
-        <button id="endBtn" class="danger" disabled>End &amp; Sync</button>
-        <button id="flushBtn">Flush Queue</button>
-        <label style="display:flex;align-items:center;gap:6px;font-size:14px;">
-          <input id="audioToggle" type="checkbox" checked /> Audio cues
-        </label>
+      <div class="profiles" id="profileBar"></div>
+      <div class="summary-line">
+        <span id="profileSummary">Damper 3 • 20 min • 18/22/17 SPM</span>
+        <span id="statePill" class="pill">IDLE</span>
       </div>
-
-      <div class="grid-3">
-        <div class="stat"><div class="label">Phase</div><div id="phaseVal" class="val">—</div></div>
-        <div class="stat"><div class="label">Strokes</div><div id="strokesVal" class="val">0</div></div>
-        <div class="stat"><div class="label">SPM / Target</div><div id="spmVal" class="val">0 / —</div></div>
-      </div>
-      <div class="grid-3">
-        <div class="stat"><div class="label">Elapsed</div><div id="elapsedVal" class="val">00:00</div></div>
-        <div class="stat"><div class="label">Phase Left</div><div id="phaseLeftVal" class="val">—</div></div>
-        <div class="stat"><div class="label">Accel Z / Thresh</div><div id="accelVal" class="val">0.0 / 11.5</div></div>
-      </div>
-      <div id="logLine" class="log"></div>
+      <div class="ramp-sub" id="rampBreakdown">Ramp: 10% WU (2:00) • 75% Main (15:00) • 15% Cool (3:00)</div>
     </div>
 
-    <details id="settingsCard" class="card">
-      <summary>
-        <span>Settings (<span id="settingsUserLabel">Ashton</span>)</span>
-        <span class="muted-note" id="settingsLockNote">Saved on device · Applies next session</span>
-      </summary>
-      <div class="settings-body">
-        <div class="grid-3">
-          <label class="field">Warm-Up (min)
-            <input id="wuMinInput" type="number" min="0.5" max="30" step="0.5" />
-          </label>
-          <label class="field">Main (min)
-            <input id="mainMinInput" type="number" min="1" max="90" step="1" />
-          </label>
-          <label class="field">Cool-Down (min)
-            <input id="cdMinInput" type="number" min="0.5" max="30" step="0.5" />
-          </label>
-        </div>
+    <!-- Primary Under-Seat Control -->
+    <div class="card">
+      <button id="mainBtn" class="primary-btn btn-start" onclick="onMainButton()">START</button>
+      <div id="statusNote" class="status-note">Tap Start, slide under seat, begin rowing.</div>
+      <div id="queueBar" class="queue-bar hidden">
+        <span id="queueText">0 queued sessions</span>
+        <button class="small-btn" onclick="flushQueue()">Retry Now</button>
+      </div>
+    </div>
 
-        <div class="grid-3">
-          <label class="field">Warm-Up SPM
-            <input id="wuSpmInput" type="number" min="12" max="45" step="1" />
-          </label>
-          <label class="field">Main SPM
-            <input id="mainSpmInput" type="number" min="12" max="45" step="1" />
-          </label>
-          <label class="field">Cool-Down SPM
-            <input id="cdSpmInput" type="number" min="12" max="45" step="1" />
-          </label>
-        </div>
+    <!-- Post-Session Summary (Shown Only After End) -->
+    <div id="summaryCard" class="card summary-card hidden">
+      <h2>
+        <span>Session Summary</span>
+        <span id="sumUser" class="pill">ASHTON</span>
+      </h2>
+      <div class="grid-2">
+        <div class="stat"><div class="k">Active Time</div><div class="v" id="sumTime">00:00</div></div>
+        <div class="stat"><div class="k">Strokes</div><div class="v" id="sumStrokes">0</div></div>
+        <div class="stat"><div class="k">Avg SPM</div><div class="v" id="sumSpm">0.0</div></div>
+        <div class="stat"><div class="k">Est. kcal</div><div class="v" id="sumKcal">0.0</div></div>
+      </div>
+      <div id="saveStatus" class="save-status">Ready to sync.</div>
+    </div>
 
-        <div class="slider-row">
-          <div class="row">
-            <label for="thresholdSlider" style="font-size:13px;color:var(--muted);">
-              Peak Threshold Sensitivity (lower = more sensitive)
-            </label>
-            <strong id="thresholdReadout" style="color:var(--accent);font-size:14px;">11.5</strong>
-          </div>
-          <input id="thresholdSlider" type="range" min="9.0" max="15.0" step="0.5" value="11.5" />
+    <!-- Settings Drawer -->
+    <div id="settingsDrawer" class="card drawer">
+      <h2 style="margin:0 0 10px;font-size:1rem;">Profile Settings</h2>
+      <div class="field">
+        <label>Resistance Dial (1–8)</label>
+        <select id="cfgResistance">
+          <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+          <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+          <option value="7">7</option><option value="8">8</option>
+        </select>
+      </div>
+      <div class="row-3">
+        <div class="field">
+          <label>Session (min)</label>
+          <input type="number" id="cfgMinutes" min="3" max="120" step="1" />
         </div>
-
-        <div class="row">
-          <div class="muted-note">
-            Total session length: <strong id="totalSessionReadout" style="color:var(--text);">21:00</strong>
-          </div>
-          <button id="resetProfileBtn" type="button">Reset Profile</button>
+        <div class="field">
+          <label>kcal Factor</label>
+          <input type="number" id="cfgKcalFactor" min="0.4" max="1.6" step="0.02" />
+        </div>
+        <div class="field">
+          <label>Accel Thresh</label>
+          <input type="number" id="cfgThresh" min="0.8" max="4.5" step="0.1" />
         </div>
       </div>
-    </details>
+      <div class="row-3">
+        <div class="field">
+          <label>WU SPM (10%)</label>
+          <input type="number" id="cfgWuSpm" min="10" max="40" step="1" />
+        </div>
+        <div class="field">
+          <label>Main SPM (75%)</label>
+          <input type="number" id="cfgMainSpm" min="10" max="45" step="1" />
+        </div>
+        <div class="field">
+          <label>Cool SPM (15%)</label>
+          <input type="number" id="cfgCdSpm" min="10" max="40" step="1" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Cadence Audio Pacer</label>
+        <select id="cfgAudio">
+          <option value="on">On (.wav Audio)</option>
+          <option value="off">Off (Silent)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Optional Note for Next Session</label>
+        <input type="text" id="cfgNote" placeholder="e.g., Knee felt great" />
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:14px;">
+        <button class="icon-btn" style="flex:1;background:#0284c7;border-color:#38bdf8;" onclick="saveProfileSettings()">Save Profile</button>
+        <button class="icon-btn" onclick="addProfile()">+ Add Profile</button>
+      </div>
+
+      <h3 style="margin:0 0 6px;font-size:0.9rem;color:var(--muted);">Recent Saved (Local)</h3>
+      <div id="historyList"></div>
+    </div>
   </div>
 
   <script>
-    // ============================================================
-    // RUNTIME ERROR CAPTURE (Surface failures in #logLine)
-    // ============================================================
-    function setLog(msg, isError) {
-      const el = document.getElementById('logLine');
-      if (!el) return;
-      el.textContent = msg;
-      el.className = isError ? 'log err' : 'log';
-    }
+    // === CONFIGURE BEFORE HOSTING ===
+    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwHdwtxqvOUlbK2lmen-Hqr776taK6SMnF2T9ByGb8segQAKxMPFhSJ85cdI0AL11Sm/exec';
+    const SHARED_TOKEN = '(%gQ&{5<bbg_';
+    const PROGRAM_START_DATE = new Date('2027-01-11T00:00:00+13:00');
+    const AUDIO_BASE_URL = './';
+    const WAV_FILES = {
+      stroke: 'stroke.wav',
+      warmup: 'warmup.wav',
+      main: 'main.wav',
+      cooldown: 'cooldown.wav',
+      sessionend: 'sessionend.wav'
+    };
+    // ================================
 
-    window.addEventListener('error', function (ev) {
-      const loc = ev.lineno ? ' (line ' + ev.lineno + ')' : '';
-      setLog('Error: ' + (ev.message || 'Unknown script error') + loc, true);
-    });
-
-    window.addEventListener('unhandledrejection', function (ev) {
-      const reason = ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason || 'Promise rejection');
-      setLog('Async error: ' + reason, true);
-    });
-
-    // ============================================================
-    // CONFIG & PER-USER PROFILES (Persisted on Device)
-    // ============================================================
-    const EXEC_URL = 'https://script.google.com/macros/s/AKfycbwHdwtxqvOUlbK2lmen-Hqr776taK6SMnF2T9ByGb8segQAKxMPFhSJ85cdI0AL11Sm/exec';
-    const API_TOKEN = '(%gQ&{5<bbg_';
-    const QUEUE_KEY = 'proteus_rower_queue_v1';
-    const PROFILES_KEY = 'proteus_rower_profiles_v1';
+    const STORAGE_KEY = 'proteus_profiles_v1';
+    const ACTIVE_KEY = 'proteus_active_user_v1';
+    const QUEUE_KEY = 'proteus_upload_queue_v1';
+    const HISTORY_KEY = 'proteus_history_v1';
 
     const DEFAULT_PROFILES = {
-      Ashton: { audio: true, wuSec: 180, mainSec: 900, cdSec: 180, wuSpm: 24, mainSpm: 30, cdSpm: 22, threshold: 11.5 },
-      Jos:    { audio: true, wuSec: 180, mainSec: 900, cdSec: 180, wuSpm: 22, mainSpm: 28, cdSpm: 20, threshold: 11.5 },
+      Ashton: { resistance: 3, minutes: 20, wuSpm: 18, mainSpm: 22, cdSpm: 17, kcalFactor: 1.0, thresh: 1.8, audio: true },
+      Jos:    { resistance: 2, minutes: 15, wuSpm: 16, mainSpm: 19, cdSpm: 15, kcalFactor: 0.78, thresh: 1.7, audio: true }
     };
 
-    function cloneObj(obj) {
-      return JSON.parse(JSON.stringify(obj));
-    }
+    let profiles = loadJson(STORAGE_KEY, DEFAULT_PROFILES);
+    let activeUser = localStorage.getItem(ACTIVE_KEY) || 'Ashton';
+    if (!profiles[activeUser]) activeUser = Object.keys(profiles)[0] || 'Ashton';
 
-    function clampNum(val, min, max, fallback) {
-      const n = Number(val);
-      if (!isFinite(n)) return fallback;
-      return Math.min(max, Math.max(min, n));
-    }
-
-    let storageAvailable = true;
-    function checkStorage() {
-      try {
-        const k = '__proteus_test__';
-        localStorage.setItem(k, '1');
-        localStorage.removeItem(k);
-        storageAvailable = true;
-      } catch (_) {
-        storageAvailable = false;
-      }
-      return storageAvailable;
-    }
-
-    function loadProfiles() {
-      const base = cloneObj(DEFAULT_PROFILES);
-      try {
-        const raw = localStorage.getItem(PROFILES_KEY);
-        if (!raw) return base;
-        const parsed = JSON.parse(raw);
-        const names = Object.keys(base);
-        for (let i = 0; i < names.length; i++) {
-          const name = names[i];
-          if (parsed && typeof parsed[name] === 'object') {
-            base[name] = Object.assign({}, base[name], parsed[name]);
-            base[name].threshold = clampNum(base[name].threshold, 9.0, 15.0, 11.5);
-          }
-        }
-      } catch (err) {
-        setLog('Settings load warning: ' + (err.message || err), true);
-      }
-      return base;
-    }
-
-    function saveProfiles() {
-      try {
-        localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
-      } catch (err) {
-        setLog('Settings not saved (storage blocked): ' + (err.message || err), true);
-      }
-    }
-
-    checkStorage();
-    let profiles = loadProfiles();
-    let activeUser = 'Ashton';
-    let sessionConfig = cloneObj(profiles[activeUser]);
-
-    // ============================================================
-    // AUDIO MODULE (Self-Contained, Fail-Safe, Data-First)
-    // Files expected in same GitHub Pages folder as index.html:
-    //   ./stroke.wav
-    //   ./warmup.wav
-    //   ./main.wav
-    //   ./cool-down.wav
-    //   ./session end.wav  (URL-encoded as ./session%20end.wav)
-    // ============================================================
-    const AUDIO_FILES = {
-      stroke: './stroke.wav',
-      warmup: './warmup.wav',
-      main: './main.wav',
-      cooldown: './cool-down.wav',
-      end: './session%20end.wav',
-    };
-
-    const AUDIO_SUPPRESS_PAD_SEC = 1.5;
-
-    let audioCtx = null;
-    let audioBuffers = { stroke: null, warmup: null, main: null, cooldown: null, end: null };
-    let audioPreloadStarted = false;
-
-    let suppressStrokeUntil = 0;
-    let upcomingAnnouncementAt = 0;
-    let patternLockedForAudio = false;
-    let warmupAnnounced = false;
-
-    function ensureAudioContext() {
-      try {
-        if (!audioCtx) {
-          const Ctx = window.AudioContext || window.webkitAudioContext;
-          if (!Ctx) return null;
-          audioCtx = new Ctx();
-        }
-        if (audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
-          const p = audioCtx.resume();
-          if (p && typeof p.catch === 'function') p.catch(function () {});
-        }
-        return audioCtx;
-      } catch (_) {
-        return null;
-      }
-    }
-
-    function unlockAndPreloadAudio() {
-      try {
-        suppressStrokeUntil = 0;
-        upcomingAnnouncementAt = 0;
-        patternLockedForAudio = false;
-        warmupAnnounced = false;
-
-        const ctx = ensureAudioContext();
-        if (!ctx || audioPreloadStarted) return;
-        audioPreloadStarted = true;
-
-        const entries = Object.keys(AUDIO_FILES);
-        for (let i = 0; i < entries.length; i++) {
-          const key = entries[i];
-          const url = AUDIO_FILES[key];
-          fetch(url, { cache: 'force-cache' })
-            .then(function (res) { return res.ok ? res.arrayBuffer() : null; })
-            .then(function (arr) {
-              if (!arr || !audioCtx) return null;
-              return new Promise(function (resolve) {
-                try {
-                  const decoded = audioCtx.decodeAudioData(
-                    arr,
-                    function (buf) { resolve(buf); },
-                    function () { resolve(null); }
-                  );
-                  if (decoded && typeof decoded.then === 'function') {
-                    decoded.then(resolve).catch(function () { resolve(null); });
-                  }
-                } catch (_) {
-                  resolve(null);
-                }
-              });
-            })
-            .then(function (buf) {
-              if (buf) audioBuffers[key] = buf;
-            })
-            .catch(function () {
-              audioBuffers[key] = null;
-            });
-        }
-      } catch (_) {}
-    }
-
-    function onRowingPatternLocked(gainVal) {
-      try {
-        patternLockedForAudio = true;
-        if (!warmupAnnounced) {
-          warmupAnnounced = true;
-          playPhaseAnnouncement('warmup', gainVal == null ? 1.0 : gainVal);
-        }
-      } catch (_) {}
-    }
-
-    function setUpcomingAnnouncement(secondsFromNow) {
-      try {
-        const ctx = ensureAudioContext();
-        if (!ctx) return;
-        const sec = Math.max(0, Number(secondsFromNow) || 0);
-        upcomingAnnouncementAt = ctx.currentTime + sec;
-      } catch (_) {}
-    }
-
-    function isStrokeSuppressed(now) {
-      if (!patternLockedForAudio) return true;
-      if (now < suppressStrokeUntil) return true;
-      if (upcomingAnnouncementAt > 0 && now >= upcomingAnnouncementAt - AUDIO_SUPPRESS_PAD_SEC) {
-        return true;
-      }
-      return false;
-    }
-
-    function playStrokeCue(gainVal) {
-      try {
-        if (!sessionConfig || !sessionConfig.audio) return;
-        const ctx = ensureAudioContext();
-        const buf = audioBuffers.stroke;
-        if (!ctx || !buf || ctx.state !== 'running') return;
-
-        const now = ctx.currentTime;
-        if (isStrokeSuppressed(now)) return;
-
-        const src = ctx.createBufferSource();
-        const gain = ctx.createGain();
-        src.buffer = buf;
-        gain.gain.setValueAtTime(gainVal == null ? 1.0 : gainVal, now);
-
-        src.connect(gain);
-        gain.connect(ctx.destination);
-        src.start(now);
-      } catch (_) {}
-    }
-
-    function playPhaseAnnouncement(phaseKey, gainVal) {
-      try {
-        if (!sessionConfig || !sessionConfig.audio) return;
-        const ctx = ensureAudioContext();
-        const buf = audioBuffers[phaseKey];
-        if (!ctx || !buf || ctx.state !== 'running') return;
-
-        const tStart = ctx.currentTime;
-        const tEnd = tStart + buf.duration;
-
-        upcomingAnnouncementAt = 0;
-        suppressStrokeUntil = Math.max(suppressStrokeUntil, tEnd + AUDIO_SUPPRESS_PAD_SEC);
-
-        const src = ctx.createBufferSource();
-        const gain = ctx.createGain();
-        src.buffer = buf;
-        gain.gain.setValueAtTime(gainVal == null ? 1.0 : gainVal, tStart);
-
-        src.connect(gain);
-        gain.connect(ctx.destination);
-        src.start(tStart);
-      } catch (_) {}
-    }
-
-    function playSessionEndAndResetAudio(gainVal) {
-      try {
-        patternLockedForAudio = false;
-        upcomingAnnouncementAt = 0;
-        playPhaseAnnouncement('end', gainVal == null ? 1.0 : gainVal);
-        warmupAnnounced = false;
-      } catch (_) {}
-    }
-
-    // ============================================================
-    // TRACKER STATE, PATTERN LOCK & PHASE SCHEDULER
-    // ============================================================
+    // State machine: IDLE | ARMED | ROWING | AUTO_PAUSED
     let state = 'IDLE';
-    let sessionStartMs = 0;
-    let activeRowingSec = 0;
-    let lastTickMs = 0;
-    let strokeCount = 0;
-    let strokeTimestamps = [];
-    let recentPeaks = 0;
-    let lastPeakMs = 0;
-    let nextCadenceMs = 0;
-    let phaseTimerId = null;
-    let announcedMain = false;
-    let announcedCooldown = false;
-    let lastAccelZ = 0;
+    let activeSeconds = 0;
+    let lastStrokeActiveSec = 0;
+    let lastStrokeMs = 0;
+    let candidateStrokes = [];
+    let strokes = 0;
+    let filteredMag = 0;
+    let currentPhase = 'WU';
 
-    function getActiveConfig() {
-      return state === 'IDLE' ? profiles[activeUser] : sessionConfig;
-    }
+    // Session announcement guards
+    let warmupAnnounced = false;
+    let mainAnnounced = false;
+    let cooldownAnnounced = false;
+    let sessionEndAnnounced = false;
 
-    function getPhaseInfo(elapsedSec) {
-      const p = getActiveConfig();
-      if (elapsedSec < p.wuSec) {
-        return { key: 'warmup', label: 'Warm-Up', targetSpm: p.wuSpm, remaining: p.wuSec - elapsedSec, nextAt: p.wuSec };
-      }
-      if (elapsedSec < p.wuSec + p.mainSec) {
-        return { key: 'main', label: 'Main', targetSpm: p.mainSpm, remaining: p.wuSec + p.mainSec - elapsedSec, nextAt: p.wuSec + p.mainSec };
-      }
-      return { key: 'cooldown', label: 'Cool-Down', targetSpm: p.cdSpm, remaining: Math.max(0, p.wuSec + p.mainSec + p.cdSec - elapsedSec), nextAt: null };
-    }
+    let tickTimer = null;
+    let beepTimer = null;
+    let wakeLock = null;
+    let audioCtx = null;
+    let audioBuffers = {};
+    let audioLoadPromise = null;
+    let activeAnnouncementSources = new Set();
+    let suppressStrokeUntilCtxTime = 0;
+    let isEndingSession = false;
 
-    function handleMotion(e) {
-      if (state !== 'ARMED' && state !== 'ROWING' && state !== 'AUTO-PAUSED') return;
-      const acc = e.accelerationIncludingGravity || e.acceleration;
-      if (!acc) return;
-      const z = Number(acc.z || 0);
-      lastAccelZ = z;
-      const thresh = sessionConfig.threshold;
-      document.getElementById('accelVal').textContent = z.toFixed(1) + ' / ' + thresh.toFixed(1);
+    const ALPHA = 0.25;
+    const REFRACTORY_MS = 1100;
+    const AUTO_PAUSE_MS = 5000;
+    const LOCK_WINDOW_MS = 4200;
+    const PHASE_GUARD_SEC = 1.5;
+    const BOUNDARY_LOOKAHEAD_SEC = 2.5;
 
-      const now = performance.now();
-      if (Math.abs(z) > thresh && now - lastPeakMs > 450) {
-        lastPeakMs = now;
-        recentPeaks += 1;
-        strokeCount += 1;
-        strokeTimestamps.push(now);
-        strokeTimestamps = strokeTimestamps.filter(function (t) { return now - t < 15000; });
-
-        if (state === 'ARMED' && recentPeaks >= 3) {
-          state = 'ROWING';
-          lastTickMs = now;
-          nextCadenceMs = now;
-          onRowingPatternLocked(1.0);
-          setLog('Rowing pattern locked — Warm-Up started.');
-        } else if (state === 'AUTO-PAUSED' && recentPeaks >= 2) {
-          state = 'ROWING';
-          lastTickMs = now;
-          setLog('Resumed rowing.');
-        }
-      }
-    }
-
-    function tickLoop() {
-      const now = performance.now();
-      const dtSec = lastTickMs ? (now - lastTickMs) / 1000 : 0;
-      lastTickMs = now;
-
-      if (state === 'ROWING') {
-        activeRowingSec += dtSec;
-        const phase = getPhaseInfo(activeRowingSec);
-
-        if (phase.nextAt !== null && phase.remaining <= 1.5) {
-          setUpcomingAnnouncement(phase.remaining);
-        }
-
-        if (phase.key === 'main' && !announcedMain) {
-          announcedMain = true;
-          playPhaseAnnouncement('main', 1.0);
-        }
-        if (phase.key === 'cooldown' && !announcedCooldown) {
-          announcedCooldown = true;
-          playPhaseAnnouncement('cooldown', 1.0);
-        }
-
-        const intervalMs = 60000 / Math.max(10, phase.targetSpm);
-        if (now >= nextCadenceMs) {
-          playStrokeCue(1.0);
-          nextCadenceMs = now + intervalMs;
-        }
-
-        if (lastPeakMs && now - lastPeakMs > 6000) {
-          state = 'AUTO-PAUSED';
-          recentPeaks = 0;
-          setLog('Auto-paused (no motion detected).');
-        }
-      }
-
-      renderHud();
-    }
-
-    function setSettingsDisabled(disabled) {
-      document.getElementById('userSelect').disabled = disabled;
-      document.getElementById('audioToggle').disabled = disabled;
-      document.getElementById('wuMinInput').disabled = disabled;
-      document.getElementById('mainMinInput').disabled = disabled;
-      document.getElementById('cdMinInput').disabled = disabled;
-      document.getElementById('wuSpmInput').disabled = disabled;
-      document.getElementById('mainSpmInput').disabled = disabled;
-      document.getElementById('cdSpmInput').disabled = disabled;
-      document.getElementById('thresholdSlider').disabled = disabled;
-      document.getElementById('resetProfileBtn').disabled = disabled;
-      document.getElementById('settingsLockNote').textContent = disabled
-        ? 'Locked during session · Edits resume after End'
-        : 'Saved on device · Applies next session';
-    }
-
-    function startSession() {
+    function loadJson(key, fallback) {
       try {
-        sessionConfig = cloneObj(profiles[activeUser]);
-
-        if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') {
-          const req = DeviceMotionEvent.requestPermission();
-          if (req && typeof req.catch === 'function') req.catch(function () {});
-        }
-        unlockAndPreloadAudio();
-
-        state = 'ARMED';
-        sessionStartMs = Date.now();
-        activeRowingSec = 0;
-        lastTickMs = performance.now();
-        strokeCount = 0;
-        strokeTimestamps = [];
-        recentPeaks = 0;
-        lastPeakMs = 0;
-        announcedMain = false;
-        announcedCooldown = false;
-
-        window.addEventListener('devicemotion', handleMotion, { passive: true });
-        clearInterval(phaseTimerId);
-        phaseTimerId = setInterval(tickLoop, 200);
-
-        document.getElementById('startBtn').disabled = true;
-        document.getElementById('endBtn').disabled = false;
-        setSettingsDisabled(true);
-        setLog('Armed — start rowing to lock pattern and cues.');
-        renderHud();
-      } catch (err) {
-        setLog('Start failed: ' + (err.message || err), true);
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : structuredClone(fallback);
+      } catch {
+        return structuredClone(fallback);
       }
     }
 
-    async function endSession() {
-      try {
-        clearInterval(phaseTimerId);
-        phaseTimerId = null;
-        window.removeEventListener('devicemotion', handleMotion);
-
-        playSessionEndAndResetAudio(1.0);
-
-        const payload = {
-          token: API_TOKEN,
-          rower: activeUser,
-          startedAt: new Date(sessionStartMs).toISOString(),
-          endedAt: new Date().toISOString(),
-          durationSec: Math.round(activeRowingSec),
-          strokes: strokeCount,
-          threshold: sessionConfig.threshold,
-        };
-
-        state = 'IDLE';
-        document.getElementById('startBtn').disabled = false;
-        document.getElementById('endBtn').disabled = true;
-        setSettingsDisabled(false);
-
-        enqueuePayload(payload);
-        await flushQueue();
-        renderHud();
-      } catch (err) {
-        setLog('End session error: ' + (err.message || err), true);
-      }
+    function saveJson(key, val) {
+      localStorage.setItem(key, JSON.stringify(val));
     }
 
-    // ============================================================
-    // OFFLINE QUEUE & SHEETS SYNC
-    // ============================================================
-    function loadQueue() {
-      try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); }
-      catch (_) { return []; }
-    }
-    function saveQueue(q) {
-      try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); }
-      catch (err) { setLog('Queue save failed: ' + (err.message || err), true); }
-    }
-    function enqueuePayload(item) {
-      const q = loadQueue();
-      q.push(item);
-      saveQueue(q);
-    }
-    async function flushQueue() {
-      const q = loadQueue();
-      if (!q.length) {
-        setLog('Queue empty — nothing to sync.');
-        return;
-      }
-      const remaining = [];
-      for (let i = 0; i < q.length; i++) {
-        const item = q[i];
-        try {
-          const res = await fetch(EXEC_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(item),
-          });
-          if (!res.ok) remaining.push(item);
-        } catch (_) {
-          remaining.push(item);
-        }
-      }
-      saveQueue(remaining);
-      setLog(remaining.length ? ('Queued (' + remaining.length + ' pending).') : 'Session synced to Rower sheet.');
+    function getRampSeconds(minutes) {
+      const total = Math.max(60, Math.round(minutes * 60));
+      const wu = Math.round(total * 0.10);
+      const main = Math.round(total * 0.75);
+      const cd = Math.max(0, total - wu - main);
+      return { total, wu, main, cd };
     }
 
-    // ============================================================
-    // UI BINDINGS & SETTINGS SYNC
-    // ============================================================
-    function fmtTime(sec) {
+    function fmtMmSs(sec) {
       const s = Math.max(0, Math.floor(sec));
       return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
     }
 
-    function syncSettingsInputsFromProfile() {
-      const p = profiles[activeUser];
-      document.getElementById('settingsUserLabel').textContent = activeUser;
-      document.getElementById('audioToggle').checked = Boolean(p.audio);
-      document.getElementById('wuMinInput').value = (p.wuSec / 60).toFixed(1).replace(/\.0$/, '');
-      document.getElementById('mainMinInput').value = (p.mainSec / 60).toFixed(1).replace(/\.0$/, '');
-      document.getElementById('cdMinInput').value = (p.cdSec / 60).toFixed(1).replace(/\.0$/, '');
-      document.getElementById('wuSpmInput').value = String(p.wuSpm);
-      document.getElementById('mainSpmInput').value = String(p.mainSpm);
-      document.getElementById('cdSpmInput').value = String(p.cdSpm);
-      document.getElementById('thresholdSlider').value = String(p.threshold);
-      document.getElementById('thresholdReadout').textContent = Number(p.threshold).toFixed(1);
-      document.getElementById('totalSessionReadout').textContent = fmtTime(p.wuSec + p.mainSec + p.cdSec);
+    function renderProfiles() {
+      const bar = document.getElementById('profileBar');
+      bar.innerHTML = '';
+      Object.keys(profiles).forEach(name => {
+        const btn = document.createElement('button');
+        btn.className = 'profile-btn' + (name === activeUser ? ' active' : '');
+        btn.textContent = name;
+        btn.disabled = state !== 'IDLE';
+        btn.onclick = () => {
+          activeUser = name;
+          localStorage.setItem(ACTIVE_KEY, activeUser);
+          syncSettingsForm();
+          renderHeader();
+          renderHistory();
+        };
+        bar.appendChild(btn);
+      });
     }
 
-    function saveSettingsFromInputs() {
-      if (state !== 'IDLE') return;
+    function renderHeader() {
       const p = profiles[activeUser];
-      p.audio = document.getElementById('audioToggle').checked;
-      p.wuSec = Math.round(clampNum(document.getElementById('wuMinInput').value, 0.5, 30, 3) * 60);
-      p.mainSec = Math.round(clampNum(document.getElementById('mainMinInput').value, 1, 90, 15) * 60);
-      p.cdSec = Math.round(clampNum(document.getElementById('cdMinInput').value, 0.5, 30, 3) * 60);
-      p.wuSpm = Math.round(clampNum(document.getElementById('wuSpmInput').value, 12, 45, 24));
-      p.mainSpm = Math.round(clampNum(document.getElementById('mainSpmInput').value, 12, 45, 30));
-      p.cdSpm = Math.round(clampNum(document.getElementById('cdSpmInput').value, 12, 45, 22));
-      p.threshold = clampNum(document.getElementById('thresholdSlider').value, 9.0, 15.0, 11.5);
-      saveProfiles();
-      document.getElementById('thresholdReadout').textContent = p.threshold.toFixed(1);
-      document.getElementById('totalSessionReadout').textContent = fmtTime(p.wuSec + p.mainSec + p.cdSec);
-      renderHud();
+      const ramp = getRampSeconds(p.minutes);
+      document.getElementById('profileSummary').textContent =
+        `Damper ${p.resistance} •${p.minutes} min • ${p.wuSpm}/${p.mainSpm}/${p.cdSpm} SPM`; document.getElementById('rampBreakdown').textContent = `Ramp: 10\% WU (${fmtMmSs(ramp.wu)}) • 75% Main (${fmtMmSs(ramp.main)}) • 15\% Cool (${fmtMmSs(ramp.cd)})`;
+
+      const pill = document.getElementById('statePill');
+      pill.textContent = state.replace('_', ' ');
+      pill.className = 'pill ' + (
+        state === 'ARMED' ? 'armed' :
+        state === 'ROWING' ? 'rowing' :
+        state === 'AUTO_PAUSED' ? 'paused' : ''
+      );
+
+      const mainBtn = document.getElementById('mainBtn');
+      if (state === 'IDLE') {
+        mainBtn.textContent = 'START';
+        mainBtn.className = 'primary-btn btn-start';
+      } else {
+        mainBtn.textContent = 'END SESSION';
+        mainBtn.className = 'primary-btn btn-end';
+      }
+      renderProfiles();
+      renderQueueBar();
     }
 
-    function renderHud() {
-      const badge = document.getElementById('stateBadge');
-      badge.textContent = state;
-      badge.className = 'pill ' + (state === 'ROWING' ? 'rowing' : state === 'ARMED' ? 'armed
+    function toggleSettings() {
+      const d = document.getElementById('settingsDrawer');
+      d.classList.toggle('open');
+      syncSettingsForm();
+      renderHistory();
+    }
+
+    function syncSettingsForm() {
+      const p = profiles[activeUser];
+      document.getElementById('cfgResistance').value = p.resistance;
+      document.getElementById('cfgMinutes').value = p.minutes;
+      document.getElementById('cfgKcalFactor').value = p.kcalFactor;
+      document.getElementById('cfgThresh').value = p.thresh;
+      document.getElementById('cfgWuSpm').value = p.wuSpm;
+      document.getElementById('cfgMainSpm').value = p.mainSpm;
+      document.getElementById('cfgCdSpm').value = p.cdSpm;
+      document.getElementById('cfgAudio').value = p.audio ? 'on' : 'off';
+    }
+
+    function saveProfileSettings() {
+      const p = profiles[activeUser];
+      p.resistance = parseInt(document.getElementById('cfgResistance').value, 10) || 3;
+      p.minutes = Math.max(3, parseInt(document.getElementById('cfgMinutes').value, 10) || 20);
+      p.kcalFactor = parseFloat(document.getElementById('cfgKcalFactor').value) || 1.0;
+      p.thresh = parseFloat(document.getElementById('cfgThresh').value) || 1.8;
+      p.wuSpm = parseInt(document.getElementById('cfgWuSpm').value, 10) || 18;
+      p.mainSpm = parseInt(document.getElementById('cfgMainSpm').value, 10) || 22;
+      p.cdSpm = parseInt(document.getElementById('cfgCdSpm').value, 10) || 17;
+      p.audio = document.getElementById('cfgAudio').value === 'on';
+      saveJson(STORAGE_KEY, profiles);
+      renderHeader();
+      document.getElementById('settingsDrawer').classList.remove('open');
+    }
+
+    function addProfile() {
+      const name = prompt('New profile name:');
+      if (!name) return;
+      const clean = name.trim();
+      if (!clean || profiles[clean]) return;
+      profiles[clean] = structuredClone(profiles[activeUser] || DEFAULT_PROFILES.Ashton);
+      activeUser = clean;
+      localStorage.setItem(ACTIVE_KEY, activeUser);
+      saveJson(STORAGE_KEY, profiles);
+      syncSettingsForm();
+      renderHeader();
+    }
+
+    // === Web Audio API (.wav Pacer & Announcements) ===
+    async function unlockAndPreloadAudio() {
+      if (!profiles[activeUser].audio) return;
+      try {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new Ctx();
+        }
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        if (!audioLoadPromise) {
+          audioLoadPromise = (async () => {
+            const entries = Object.entries(WAV_FILES);
+            await Promise.all(entries.map(async ([key, filename]) => {
+              if (audioBuffers[key]) return;
+              const resp = await fetch(AUDIO_BASE_URL + filename, { cache: 'force-cache' });
+              if (!resp.ok) throw new Error(`Failed to load ${filename}: ${resp.status}`); const arr = await resp.arrayBuffer(); audioBuffers[key] = await audioCtx.decodeAudioData(arr); })); })().catch(() => { audioLoadPromise = null; }); } await audioLoadPromise; } catch {} }  function stopAnnouncements() { for (const src of activeAnnouncementSources) { try { src.stop(); } catch {} try { src.disconnect(); } catch {} } activeAnnouncementSources.clear(); suppressStrokeUntilCtxTime = 0; }  function playAnnouncement(key) { if (!profiles[activeUser].audio \vert{}\vert{} !audioCtx \vert{}\vert{} audioCtx.state !== 'running') { return Promise.resolve(0); } const buffer = audioBuffers[key]; if (!buffer) return Promise.resolve(0);  const now = audioCtx.currentTime; const src = audioCtx.createBufferSource(); const gain = audioCtx.createGain(); src.buffer = buffer; src.playbackRate.value = 1.0; gain.gain.value = 1.0; src.connect(gain); gain.connect(audioCtx.destination);  // Suppress stroke prompts from 1.5s before (handled by lookahead) through 1.5s after announcement ends suppressStrokeUntilCtxTime = Math.max(suppressStrokeUntilCtxTime, now + buffer.duration + PHASE_GUARD_SEC);  activeAnnouncementSources.add(src); return new Promise(resolve => { let settled = false; const done = () => { if (settled) return; settled = true; activeAnnouncementSources.delete(src); try { src.disconnect(); } catch {} resolve(buffer.duration); }; src.onended = done; setTimeout(done, Math.ceil((buffer.duration + 0.25) * 1000)); src.start(now); }); }  function isNearUpcomingBoundary(minutes, sec) { const ramp = getRampSeconds(minutes); const boundaries = [ramp.wu, ramp.wu + ramp.main, minutes * 60]; return boundaries.some(b => { const delta = b - sec; return delta >= 0 && delta <= BOUNDARY_LOOKAHEAD_SEC; }); }  function playStrokeWav() { if (state !== 'ROWING') return; if (!profiles[activeUser].audio \vert{}\vert{} !audioCtx \vert{}\vert{} audioCtx.state !== 'running') return; if (activeAnnouncementSources.size > 0) return; if (audioCtx.currentTime < suppressStrokeUntilCtxTime) return; if (isNearUpcomingBoundary(profiles[activeUser].minutes, activeSeconds)) return;  const buffer = audioBuffers.stroke; if (!buffer) return;  const src = audioCtx.createBufferSource(); const gain = audioCtx.createGain(); src.buffer = buffer; src.playbackRate.value = 1.0; gain.gain.value = 1.0; src.connect(gain); gain.connect(audioCtx.destination); src.onended = () => { try { src.disconnect(); } catch {} }; src.start(audioCtx.currentTime); }  function getCurrentPhase(sec, minutes) { const ramp = getRampSeconds(minutes); if (sec < ramp.wu) return { name: 'WU', spm: profiles[activeUser].wuSpm }; if (sec < ramp.wu + ramp.main) return { name: 'MAIN', spm: profiles[activeUser].mainSpm }; return { name: 'CD', spm: profiles[activeUser].cdSpm }; }  function startPacerLoop() { stopPacerLoop(); const scheduleNext = () => { if (state !== 'ROWING') return; const phase = getCurrentPhase(activeSeconds, profiles[activeUser].minutes); playStrokeWav(); const intervalMs = Math.max(1000, Math.round(60000 / Math.max(10, phase.spm))); beepTimer = setTimeout(scheduleNext, intervalMs); }; scheduleNext(); }  function stopPacerLoop() { if (beepTimer) { clearTimeout(beepTimer); beepTimer = null; } }  function suspendAllAudio() { stopPacerLoop(); stopAnnouncements(); }  // === Wake Lock & Motion === async function requestWakeLock() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {} }  function releaseWakeLock() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }  async function onMainButton() { if (isEndingSession) return; if (state === 'IDLE') { await startSession(); } else { await endSession(true); } }  async function startSession() { if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') { try { const perm = await DeviceMotionEvent.requestPermission(); if (perm !== 'granted') { document.getElementById('statusNote').textContent = 'Motion permission denied.'; return; } } catch { document.getElementById('statusNote').textContent = 'Motion permission error.'; return; } }  await unlockAndPreloadAudio(); await requestWakeLock();  activeSeconds = 0; lastStrokeActiveSec = 0; lastStrokeMs = 0; candidateStrokes = []; strokes = 0; filteredMag = 0; currentPhase = 'WU'; warmupAnnounced = false; mainAnnounced = false; cooldownAnnounced = false; sessionEndAnnounced = false; suppressStrokeUntilCtxTime = 0; state = 'ARMED';  document.getElementById('summaryCard').classList.add('hidden'); document.getElementById('settingsDrawer').classList.remove('open'); document.getElementById('statusNote').textContent = 'Armed — waiting for 2 rhythmic strokes to start.'; renderHeader();  window.addEventListener('devicemotion', onMotion); tickTimer = setInterval(onTick, 1000); }  function onMotion(ev) { if (state === 'IDLE' \vert{}\vert{} isEndingSession) return; const acc = ev.acceleration \vert{}\vert{} ev.accelerationIncludingGravity; if (!acc) return;  let mag = Math.sqrt((acc.x \vert{}\vert{} 0) ** 2 + (acc.y \vert{}\vert{} 0) ** 2 + (acc.z \vert{}\vert{} 0) ** 2); if (!ev.acceleration && ev.accelerationIncludingGravity) { mag = Math.abs(mag - 9.81); } filteredMag = filteredMag + ALPHA * (mag - filteredMag);  const thresh = profiles[activeUser].thresh \vert{}\vert{} 1.8; const now = Date.now(); if (filteredMag <= thresh \vert{}\vert{} (now - lastStrokeMs) <= REFRACTORY_MS) return;  lastStrokeMs = now;  if (state === 'ARMED') { candidateStrokes.push(now); if (candidateStrokes.length >= 2) { const dt = candidateStrokes[candidateStrokes.length - 1] - candidateStrokes[0]; if (dt <= LOCK_WINDOW_MS) { strokes = candidateStrokes.length; lastStrokeActiveSec = activeSeconds; state = 'ROWING'; document.getElementById('statusNote').textContent = 'Rowing active (under seat).'; renderHeader(); if (!warmupAnnounced) { warmupAnnounced = true; playAnnouncement('warmup'); } startPacerLoop(); } else { candidateStrokes = [now]; } } return; }  if (state === 'AUTO_PAUSED') { state = 'ROWING'; strokes += 1; lastStrokeActiveSec = activeSeconds; document.getElementById('statusNote').textContent = 'Resumed automatically.'; renderHeader(); startPacerLoop(); return; }  if (state === 'ROWING') { strokes += 1; lastStrokeActiveSec = activeSeconds; } }  function onTick() { const p = profiles[activeUser]; if (state === 'ARMED') { if (candidateStrokes.length && (Date.now() - candidateStrokes[candidateStrokes.length - 1]) > LOCK_WINDOW_MS) { candidateStrokes = []; } return; }  if (state === 'ROWING') { activeSeconds += 1; const idleMs = Date.now() - lastStrokeMs; if (idleMs >= AUTO_PAUSE_MS) { // Trim back to last stroke and suspend all audio activeSeconds = lastStrokeActiveSec; state = 'AUTO_PAUSED'; suspendAllAudio(); document.getElementById('statusNote').textContent = 'Auto-paused (trimmed to last stroke).'; renderHeader(); return; }  const phase = getCurrentPhase(activeSeconds, p.minutes); if (phase.name !== currentPhase) { if (currentPhase === 'WU' && phase.name === 'MAIN' && !mainAnnounced) { mainAnnounced = true; playAnnouncement('main'); } if (currentPhase === 'MAIN' && phase.name === 'CD' && !cooldownAnnounced) { cooldownAnnounced = true; playAnnouncement('cooldown'); } currentPhase = phase.name; startPacerLoop(); }  if (!sessionEndAnnounced && activeSeconds >= p.minutes * 60) { endSession(false); } } }  async function endSession(manualEnd = true) { if (isEndingSession \vert{}\vert{} state === 'IDLE') return; isEndingSession = true;  window.removeEventListener('devicemotion', onMotion); clearInterval(tickTimer); tickTimer = null; stopPacerLoop();  const finalSec = (state === 'ROWING') ? lastStrokeActiveSec : activeSeconds; state = 'IDLE'; renderHeader();  if (!sessionEndAnnounced) { sessionEndAnnounced = true; const dur = await playAnnouncement('sessionend'); if (dur > 0) { await new Promise(r => setTimeout(r, Math.min(Math.ceil(dur * 1000) + 150, 5000))); } }  stopAnnouncements(); releaseWakeLock();  const p = profiles[activeUser]; const avgSpm = finalSec > 0 ? Number(((strokes / finalSec) * 60).toFixed(1)) : 0; const resFactor = 0.7 + (p.resistance * 0.12); const estKcal = Number((strokes * 0.28 * p.kcalFactor * resFactor).toFixed(1)); const note = document.getElementById('cfgNote').value.trim(); document.getElementById('cfgNote').value = '';  document.getElementById('sumUser').textContent = activeUser.toUpperCase(); document.getElementById('sumTime').textContent = fmtMmSs(finalSec); document.getElementById('sumStrokes').textContent = strokes; document.getElementById('sumSpm').textContent = avgSpm.toFixed(1); document.getElementById('sumKcal').textContent = estKcal.toFixed(1); document.getElementById('summaryCard').classList.remove('hidden');  const programWeek = Math.max(1, Math.min(52, Math.floor((Date.now() - PROGRAM_START_DATE.getTime()) / (7 * 86400000)) + 1));  const payload = { token: SHARED_TOKEN, user: activeUser, resistance: p.resistance, durationSeconds: finalSec, durationFormatted: fmtMmSs(finalSec), strokes, avgSpm, estKcal, notes: note ? `${note} (W${programWeek})` : `W${programWeek}`
+      };
+
+      pushHistory({ user: activeUser, time: fmtMmSs(finalSec), strokes, spm: avgSpm, kcal: estKcal, at: new Date().toLocaleDateString('en-NZ') });
+      renderHistory();
+      await sendPayload(payload);
+      isEndingSession = false;
+    }
+
+    async function sendPayload(payload, fromQueue = false) {
+      const statusEl = document.getElementById('saveStatus');
+      statusEl.className = 'save-status';
+      statusEl.textContent = 'Saving to Japan 2028 Sheet...';
+
+      try {
+        const res = await fetch(WEB_APP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.ok) {
+          statusEl.className = 'save-status ok';
+          statusEl.textContent = `Saved to Rower tab (${data.timestamp})`;
+          document.getElementById('statusNote').textContent = 'Session saved.';
+          return true;
+        }
+        throw new Error(data.error || 'Server rejected payload');
+      } catch (err) {
+        if (!fromQueue) {
+          const queue = loadJson(QUEUE_KEY, []);
+          queue.push(payload);
+          saveJson(QUEUE_KEY, queue);
+          renderQueueBar();
+        }
+        statusEl.className = 'save-status err';
+        statusEl.textContent = `Queued offline (${err.message})`; document.getElementById('statusNote').textContent = 'Queued for retry.'; return false; } }  function renderQueueBar() { const queue = loadJson(QUEUE_KEY, []); const bar = document.getElementById('queueBar'); if (queue.length > 0) { bar.classList.remove('hidden'); document.getElementById('queueText').textContent = `${queue.length} queued session(s)`;
+      } else {
+        bar.classList.add('hidden');
+      }
+    }
+
+    async function flushQueue() {
+      const queue = loadJson(QUEUE_KEY, []);
+      if (!queue.length) return;
+      const remaining = [];
+      for (const item of queue) {
+        const ok = await sendPayload(item, true);
+        if (!ok) remaining.push(item);
+      }
+      saveJson(QUEUE_KEY, remaining);
+      renderQueueBar();
+    }
+
+    function pushHistory(entry) {
+      const hist = loadJson(HISTORY_KEY, []);
+      hist.unshift(entry);
+      saveJson(HISTORY_KEY, hist.slice(0, 20));
+    }
+
+    function renderHistory() {
+      const hist = loadJson(HISTORY_KEY, []).filter(h => h.user === activeUser).slice(0, 5);
+      const el = document.getElementById('historyList');
+      if (!hist.length) {
+        el.innerHTML = '<div style="color:var(--muted);font-size:0.82rem;">No local sessions yet.</div>';
+        return;
+      }
+      el.innerHTML = hist.map(h =>
+        `<div class="history-item"><span>${h.at} •${h.time}</span><span>${h.strokes} str • ${h.spm} SPM</span></div>`
+      ).join('');
+    }
+
+    // Init
+    syncSettingsForm();
+    renderHeader();
+    renderHistory();
+    flushQueue();
+  </script>
+</body>
+</html>
