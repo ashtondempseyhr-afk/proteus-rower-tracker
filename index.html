@@ -276,7 +276,7 @@
       <div class="field">
         <label>Cadence Audio Pacer</label>
         <select id="cfgAudio">
-          <option value="on">On (.wav Audio)</option>
+          <option value="on">On (Web Audio Beeps)</option>
           <option value="off">Off (Silent)</option>
         </select>
       </div>
@@ -299,14 +299,6 @@
     const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwHdwtxqvOUlbK2lmen-Hqr776taK6SMnF2T9ByGb8segQAKxMPFhSJ85cdI0AL11Sm/exec';
     const SHARED_TOKEN = '(%gQ&{5<bbg_';
     const PROGRAM_START_DATE = new Date('2027-01-11T00:00:00+13:00');
-    const AUDIO_BASE_URL = './';
-    const WAV_FILES = {
-      stroke: 'stroke.wav',
-      warmup: 'warmup.wav',
-      main: 'main.wav',
-      cooldown: 'cooldown.wav',
-      sessionend: 'sessionend.wav'
-    };
     // ================================
 
     const STORAGE_KEY = 'proteus_profiles_v1';
@@ -332,29 +324,17 @@
     let strokes = 0;
     let filteredMag = 0;
     let currentPhase = 'WU';
-
-    // Session announcement guards
-    let warmupAnnounced = false;
-    let mainAnnounced = false;
-    let cooldownAnnounced = false;
-    let sessionEndAnnounced = false;
+    let completionChimePlayed = false;
 
     let tickTimer = null;
     let beepTimer = null;
     let wakeLock = null;
     let audioCtx = null;
-    let audioBuffers = {};
-    let audioLoadPromise = null;
-    let activeAnnouncementSources = new Set();
-    let suppressStrokeUntilCtxTime = 0;
-    let isEndingSession = false;
 
     const ALPHA = 0.25;
     const REFRACTORY_MS = 1100;
     const AUTO_PAUSE_MS = 5000;
     const LOCK_WINDOW_MS = 4200;
-    const PHASE_GUARD_SEC = 1.5;
-    const BOUNDARY_LOOKAHEAD_SEC = 2.5;
 
     function loadJson(key, fallback) {
       try {
@@ -405,7 +385,9 @@
       const p = profiles[activeUser];
       const ramp = getRampSeconds(p.minutes);
       document.getElementById('profileSummary').textContent =
-        `Damper ${p.resistance} •${p.minutes} min • ${p.wuSpm}/${p.mainSpm}/${p.cdSpm} SPM`; document.getElementById('rampBreakdown').textContent = `Ramp: 10\% WU (${fmtMmSs(ramp.wu)}) • 75% Main (${fmtMmSs(ramp.main)}) • 15\% Cool (${fmtMmSs(ramp.cd)})`;
+        `Damper ${p.resistance} • ${p.minutes} min • ${p.wuSpm}/${p.mainSpm}/${p.cdSpm} SPM`;
+      document.getElementById('rampBreakdown').textContent =
+        `Ramp: 10% WU (${fmtMmSs(ramp.wu)}) • 75% Main (${fmtMmSs(ramp.main)}) • 15% Cool (${fmtMmSs(ramp.cd)})`;
 
       const pill = document.getElementById('statePill');
       pill.textContent = state.replace('_', ' ');
@@ -474,28 +456,263 @@
       renderHeader();
     }
 
-    // === Web Audio API (.wav Pacer & Announcements) ===
-    async function unlockAndPreloadAudio() {
+    // === Web Audio API Pacer ===
+    function unlockAudio() {
       if (!profiles[activeUser].audio) return;
       try {
         if (!audioCtx) {
           const Ctx = window.AudioContext || window.webkitAudioContext;
           audioCtx = new Ctx();
         }
-        if (audioCtx.state === 'suspended') await audioCtx.resume();
-        if (!audioLoadPromise) {
-          audioLoadPromise = (async () => {
-            const entries = Object.entries(WAV_FILES);
-            await Promise.all(entries.map(async ([key, filename]) => {
-              if (audioBuffers[key]) return;
-              const resp = await fetch(AUDIO_BASE_URL + filename, { cache: 'force-cache' });
-              if (!resp.ok) throw new Error(`Failed to load ${filename}: ${resp.status}`); const arr = await resp.arrayBuffer(); audioBuffers[key] = await audioCtx.decodeAudioData(arr); })); })().catch(() => { audioLoadPromise = null; }); } await audioLoadPromise; } catch {} }  function stopAnnouncements() { for (const src of activeAnnouncementSources) { try { src.stop(); } catch {} try { src.disconnect(); } catch {} } activeAnnouncementSources.clear(); suppressStrokeUntilCtxTime = 0; }  function playAnnouncement(key) { if (!profiles[activeUser].audio \vert{}\vert{} !audioCtx \vert{}\vert{} audioCtx.state !== 'running') { return Promise.resolve(0); } const buffer = audioBuffers[key]; if (!buffer) return Promise.resolve(0);  const now = audioCtx.currentTime; const src = audioCtx.createBufferSource(); const gain = audioCtx.createGain(); src.buffer = buffer; src.playbackRate.value = 1.0; gain.gain.value = 1.0; src.connect(gain); gain.connect(audioCtx.destination);  // Suppress stroke prompts from 1.5s before (handled by lookahead) through 1.5s after announcement ends suppressStrokeUntilCtxTime = Math.max(suppressStrokeUntilCtxTime, now + buffer.duration + PHASE_GUARD_SEC);  activeAnnouncementSources.add(src); return new Promise(resolve => { let settled = false; const done = () => { if (settled) return; settled = true; activeAnnouncementSources.delete(src); try { src.disconnect(); } catch {} resolve(buffer.duration); }; src.onended = done; setTimeout(done, Math.ceil((buffer.duration + 0.25) * 1000)); src.start(now); }); }  function isNearUpcomingBoundary(minutes, sec) { const ramp = getRampSeconds(minutes); const boundaries = [ramp.wu, ramp.wu + ramp.main, minutes * 60]; return boundaries.some(b => { const delta = b - sec; return delta >= 0 && delta <= BOUNDARY_LOOKAHEAD_SEC; }); }  function playStrokeWav() { if (state !== 'ROWING') return; if (!profiles[activeUser].audio \vert{}\vert{} !audioCtx \vert{}\vert{} audioCtx.state !== 'running') return; if (activeAnnouncementSources.size > 0) return; if (audioCtx.currentTime < suppressStrokeUntilCtxTime) return; if (isNearUpcomingBoundary(profiles[activeUser].minutes, activeSeconds)) return;  const buffer = audioBuffers.stroke; if (!buffer) return;  const src = audioCtx.createBufferSource(); const gain = audioCtx.createGain(); src.buffer = buffer; src.playbackRate.value = 1.0; gain.gain.value = 1.0; src.connect(gain); gain.connect(audioCtx.destination); src.onended = () => { try { src.disconnect(); } catch {} }; src.start(audioCtx.currentTime); }  function getCurrentPhase(sec, minutes) { const ramp = getRampSeconds(minutes); if (sec < ramp.wu) return { name: 'WU', spm: profiles[activeUser].wuSpm }; if (sec < ramp.wu + ramp.main) return { name: 'MAIN', spm: profiles[activeUser].mainSpm }; return { name: 'CD', spm: profiles[activeUser].cdSpm }; }  function startPacerLoop() { stopPacerLoop(); const scheduleNext = () => { if (state !== 'ROWING') return; const phase = getCurrentPhase(activeSeconds, profiles[activeUser].minutes); playStrokeWav(); const intervalMs = Math.max(1000, Math.round(60000 / Math.max(10, phase.spm))); beepTimer = setTimeout(scheduleNext, intervalMs); }; scheduleNext(); }  function stopPacerLoop() { if (beepTimer) { clearTimeout(beepTimer); beepTimer = null; } }  function suspendAllAudio() { stopPacerLoop(); stopAnnouncements(); }  // === Wake Lock & Motion === async function requestWakeLock() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {} }  function releaseWakeLock() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }  async function onMainButton() { if (isEndingSession) return; if (state === 'IDLE') { await startSession(); } else { await endSession(true); } }  async function startSession() { if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') { try { const perm = await DeviceMotionEvent.requestPermission(); if (perm !== 'granted') { document.getElementById('statusNote').textContent = 'Motion permission denied.'; return; } } catch { document.getElementById('statusNote').textContent = 'Motion permission error.'; return; } }  await unlockAndPreloadAudio(); await requestWakeLock();  activeSeconds = 0; lastStrokeActiveSec = 0; lastStrokeMs = 0; candidateStrokes = []; strokes = 0; filteredMag = 0; currentPhase = 'WU'; warmupAnnounced = false; mainAnnounced = false; cooldownAnnounced = false; sessionEndAnnounced = false; suppressStrokeUntilCtxTime = 0; state = 'ARMED';  document.getElementById('summaryCard').classList.add('hidden'); document.getElementById('settingsDrawer').classList.remove('open'); document.getElementById('statusNote').textContent = 'Armed — waiting for 2 rhythmic strokes to start.'; renderHeader();  window.addEventListener('devicemotion', onMotion); tickTimer = setInterval(onTick, 1000); }  function onMotion(ev) { if (state === 'IDLE' \vert{}\vert{} isEndingSession) return; const acc = ev.acceleration \vert{}\vert{} ev.accelerationIncludingGravity; if (!acc) return;  let mag = Math.sqrt((acc.x \vert{}\vert{} 0) ** 2 + (acc.y \vert{}\vert{} 0) ** 2 + (acc.z \vert{}\vert{} 0) ** 2); if (!ev.acceleration && ev.accelerationIncludingGravity) { mag = Math.abs(mag - 9.81); } filteredMag = filteredMag + ALPHA * (mag - filteredMag);  const thresh = profiles[activeUser].thresh \vert{}\vert{} 1.8; const now = Date.now(); if (filteredMag <= thresh \vert{}\vert{} (now - lastStrokeMs) <= REFRACTORY_MS) return;  lastStrokeMs = now;  if (state === 'ARMED') { candidateStrokes.push(now); if (candidateStrokes.length >= 2) { const dt = candidateStrokes[candidateStrokes.length - 1] - candidateStrokes[0]; if (dt <= LOCK_WINDOW_MS) { strokes = candidateStrokes.length; lastStrokeActiveSec = activeSeconds; state = 'ROWING'; document.getElementById('statusNote').textContent = 'Rowing active (under seat).'; renderHeader(); if (!warmupAnnounced) { warmupAnnounced = true; playAnnouncement('warmup'); } startPacerLoop(); } else { candidateStrokes = [now]; } } return; }  if (state === 'AUTO_PAUSED') { state = 'ROWING'; strokes += 1; lastStrokeActiveSec = activeSeconds; document.getElementById('statusNote').textContent = 'Resumed automatically.'; renderHeader(); startPacerLoop(); return; }  if (state === 'ROWING') { strokes += 1; lastStrokeActiveSec = activeSeconds; } }  function onTick() { const p = profiles[activeUser]; if (state === 'ARMED') { if (candidateStrokes.length && (Date.now() - candidateStrokes[candidateStrokes.length - 1]) > LOCK_WINDOW_MS) { candidateStrokes = []; } return; }  if (state === 'ROWING') { activeSeconds += 1; const idleMs = Date.now() - lastStrokeMs; if (idleMs >= AUTO_PAUSE_MS) { // Trim back to last stroke and suspend all audio activeSeconds = lastStrokeActiveSec; state = 'AUTO_PAUSED'; suspendAllAudio(); document.getElementById('statusNote').textContent = 'Auto-paused (trimmed to last stroke).'; renderHeader(); return; }  const phase = getCurrentPhase(activeSeconds, p.minutes); if (phase.name !== currentPhase) { if (currentPhase === 'WU' && phase.name === 'MAIN' && !mainAnnounced) { mainAnnounced = true; playAnnouncement('main'); } if (currentPhase === 'MAIN' && phase.name === 'CD' && !cooldownAnnounced) { cooldownAnnounced = true; playAnnouncement('cooldown'); } currentPhase = phase.name; startPacerLoop(); }  if (!sessionEndAnnounced && activeSeconds >= p.minutes * 60) { endSession(false); } } }  async function endSession(manualEnd = true) { if (isEndingSession \vert{}\vert{} state === 'IDLE') return; isEndingSession = true;  window.removeEventListener('devicemotion', onMotion); clearInterval(tickTimer); tickTimer = null; stopPacerLoop();  const finalSec = (state === 'ROWING') ? lastStrokeActiveSec : activeSeconds; state = 'IDLE'; renderHeader();  if (!sessionEndAnnounced) { sessionEndAnnounced = true; const dur = await playAnnouncement('sessionend'); if (dur > 0) { await new Promise(r => setTimeout(r, Math.min(Math.ceil(dur * 1000) + 150, 5000))); } }  stopAnnouncements(); releaseWakeLock();  const p = profiles[activeUser]; const avgSpm = finalSec > 0 ? Number(((strokes / finalSec) * 60).toFixed(1)) : 0; const resFactor = 0.7 + (p.resistance * 0.12); const estKcal = Number((strokes * 0.28 * p.kcalFactor * resFactor).toFixed(1)); const note = document.getElementById('cfgNote').value.trim(); document.getElementById('cfgNote').value = '';  document.getElementById('sumUser').textContent = activeUser.toUpperCase(); document.getElementById('sumTime').textContent = fmtMmSs(finalSec); document.getElementById('sumStrokes').textContent = strokes; document.getElementById('sumSpm').textContent = avgSpm.toFixed(1); document.getElementById('sumKcal').textContent = estKcal.toFixed(1); document.getElementById('summaryCard').classList.remove('hidden');  const programWeek = Math.max(1, Math.min(52, Math.floor((Date.now() - PROGRAM_START_DATE.getTime()) / (7 * 86400000)) + 1));  const payload = { token: SHARED_TOKEN, user: activeUser, resistance: p.resistance, durationSeconds: finalSec, durationFormatted: fmtMmSs(finalSec), strokes, avgSpm, estKcal, notes: note ? `${note} (W${programWeek})` : `W${programWeek}`
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch {}
+    }
+
+    function playTone(freq = 880, durationMs = 65, gainVal = 0.18) {
+      if (!profiles[activeUser].audio || !audioCtx || audioCtx.state !== 'running') return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + durationMs / 1000 + 0.02);
+    }
+
+    function playCue(type) {
+      if (type === 'transition_up') {
+        playTone(780, 90, 0.22);
+        setTimeout(() => playTone(1040, 120, 0.22), 140);
+      } else if (type === 'transition_down') {
+        playTone(920, 90, 0.22);
+        setTimeout(() => playTone(660, 120, 0.22), 140);
+      } else if (type === 'complete') {
+        playTone(880, 110, 0.24);
+        setTimeout(() => playTone(1100, 110, 0.24), 150);
+        setTimeout(() => playTone(1320, 180, 0.24), 300);
+      } else if (type === 'saved') {
+        playTone(980, 80, 0.18);
+        setTimeout(() => playTone(1240, 120, 0.18), 110);
+      }
+    }
+
+    function getCurrentPhase(sec, minutes) {
+      const ramp = getRampSeconds(minutes);
+      if (sec < ramp.wu) return { name: 'WU', spm: profiles[activeUser].wuSpm };
+      if (sec < ramp.wu + ramp.main) return { name: 'MAIN', spm: profiles[activeUser].mainSpm };
+      return { name: 'CD', spm: profiles[activeUser].cdSpm };
+    }
+
+    function startPacerLoop() {
+      stopPacerLoop();
+      const scheduleNext = () => {
+        if (state !== 'ROWING') return;
+        const phase = getCurrentPhase(activeSeconds, profiles[activeUser].minutes);
+        playTone(phase.name === 'MAIN' ? 960 : 820, 60, 0.16);
+        const intervalMs = Math.max(1000, Math.round(60000 / Math.max(10, phase.spm)));
+        beepTimer = setTimeout(scheduleNext, intervalMs);
+      };
+      scheduleNext();
+    }
+
+    function stopPacerLoop() {
+      if (beepTimer) {
+        clearTimeout(beepTimer);
+        beepTimer = null;
+      }
+    }
+
+    // === Wake Lock & Motion ===
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+      } catch {}
+    }
+
+    function releaseWakeLock() {
+      if (wakeLock) {
+        wakeLock.release().catch(() => {});
+        wakeLock = null;
+      }
+    }
+
+    async function onMainButton() {
+      if (state === 'IDLE') {
+        await startSession();
+      } else {
+        await endSession();
+      }
+    }
+
+    async function startSession() {
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        try {
+          const perm = await DeviceMotionEvent.requestPermission();
+          if (perm !== 'granted') {
+            document.getElementById('statusNote').textContent = 'Motion permission denied.';
+            return;
+          }
+        } catch {
+          document.getElementById('statusNote').textContent = 'Motion permission error.';
+          return;
+        }
+      }
+
+      unlockAudio();
+      await requestWakeLock();
+
+      activeSeconds = 0;
+      lastStrokeActiveSec = 0;
+      lastStrokeMs = 0;
+      candidateStrokes = [];
+      strokes = 0;
+      filteredMag = 0;
+      currentPhase = 'WU';
+      completionChimePlayed = false;
+      state = 'ARMED';
+
+      document.getElementById('summaryCard').classList.add('hidden');
+      document.getElementById('settingsDrawer').classList.remove('open');
+      document.getElementById('statusNote').textContent = 'Armed — waiting for 2 rhythmic strokes to start.';
+      renderHeader();
+
+      window.addEventListener('devicemotion', onMotion);
+      tickTimer = setInterval(onTick, 1000);
+    }
+
+    function onMotion(ev) {
+      if (state === 'IDLE') return;
+      const acc = ev.acceleration || ev.accelerationIncludingGravity;
+      if (!acc) return;
+
+      let mag = Math.sqrt((acc.x || 0) ** 2 + (acc.y || 0) ** 2 + (acc.z || 0) ** 2);
+      if (!ev.acceleration && ev.accelerationIncludingGravity) {
+        mag = Math.abs(mag - 9.81);
+      }
+      filteredMag = filteredMag + ALPHA * (mag - filteredMag);
+
+      const thresh = profiles[activeUser].thresh || 1.8;
+      const now = Date.now();
+      if (filteredMag <= thresh || (now - lastStrokeMs) <= REFRACTORY_MS) return;
+
+      lastStrokeMs = now;
+
+      if (state === 'ARMED') {
+        candidateStrokes.push(now);
+        if (candidateStrokes.length >= 2) {
+          const dt = candidateStrokes[candidateStrokes.length - 1] - candidateStrokes[0];
+          if (dt <= LOCK_WINDOW_MS) {
+            strokes = candidateStrokes.length;
+            lastStrokeActiveSec = activeSeconds;
+            state = 'ROWING';
+            document.getElementById('statusNote').textContent = 'Rowing active (under seat).';
+            renderHeader();
+            startPacerLoop();
+          } else {
+            candidateStrokes = [now];
+          }
+        }
+        return;
+      }
+
+      if (state === 'AUTO_PAUSED') {
+        state = 'ROWING';
+        strokes += 1;
+        lastStrokeActiveSec = activeSeconds;
+        document.getElementById('statusNote').textContent = 'Resumed automatically.';
+        renderHeader();
+        startPacerLoop();
+        return;
+      }
+
+      if (state === 'ROWING') {
+        strokes += 1;
+        lastStrokeActiveSec = activeSeconds;
+      }
+    }
+
+    function onTick() {
+      const p = profiles[activeUser];
+      if (state === 'ARMED') {
+        if (candidateStrokes.length && (Date.now() - candidateStrokes[candidateStrokes.length - 1]) > LOCK_WINDOW_MS) {
+          candidateStrokes = [];
+        }
+        return;
+      }
+
+      if (state === 'ROWING') {
+        activeSeconds += 1;
+        const idleMs = Date.now() - lastStrokeMs;
+        if (idleMs >= AUTO_PAUSE_MS) {
+          // Trim back to last stroke
+          activeSeconds = lastStrokeActiveSec;
+          state = 'AUTO_PAUSED';
+          stopPacerLoop();
+          document.getElementById('statusNote').textContent = 'Auto-paused (trimmed to last stroke).';
+          renderHeader();
+          return;
+        }
+
+        const phase = getCurrentPhase(activeSeconds, p.minutes);
+        if (phase.name !== currentPhase) {
+          if (currentPhase === 'WU' && phase.name === 'MAIN') playCue('transition_up');
+          if (currentPhase === 'MAIN' && phase.name === 'CD') playCue('transition_down');
+          currentPhase = phase.name;
+          startPacerLoop();
+        }
+
+        if (!completionChimePlayed && activeSeconds >= p.minutes * 60) {
+          completionChimePlayed = true;
+          playCue('complete');
+        }
+      }
+    }
+
+    async function endSession() {
+      window.removeEventListener('devicemotion', onMotion);
+      clearInterval(tickTimer);
+      stopPacerLoop();
+      releaseWakeLock();
+
+      const finalSec = (state === 'ROWING') ? lastStrokeActiveSec : activeSeconds;
+      state = 'IDLE';
+      renderHeader();
+
+      const p = profiles[activeUser];
+      const avgSpm = finalSec > 0 ? Number(((strokes / finalSec) * 60).toFixed(1)) : 0;
+      const resFactor = 0.7 + (p.resistance * 0.12);
+      const estKcal = Number((strokes * 0.28 * p.kcalFactor * resFactor).toFixed(1));
+      const note = document.getElementById('cfgNote').value.trim();
+      document.getElementById('cfgNote').value = '';
+
+      document.getElementById('sumUser').textContent = activeUser.toUpperCase();
+      document.getElementById('sumTime').textContent = fmtMmSs(finalSec);
+      document.getElementById('sumStrokes').textContent = strokes;
+      document.getElementById('sumSpm').textContent = avgSpm.toFixed(1);
+      document.getElementById('sumKcal').textContent = estKcal.toFixed(1);
+      document.getElementById('summaryCard').classList.remove('hidden');
+
+      const programWeek = Math.max(1, Math.min(52, Math.floor((Date.now() - PROGRAM_START_DATE.getTime()) / (7 * 86400000)) + 1));
+
+      const payload = {
+        token: SHARED_TOKEN,
+        user: activeUser,
+        resistance: p.resistance,
+        durationSeconds: finalSec,
+        durationFormatted: fmtMmSs(finalSec),
+        strokes,
+        avgSpm,
+        estKcal,
+        notes: note ? `${note} (W${programWeek})` : `W${programWeek}`
       };
 
       pushHistory({ user: activeUser, time: fmtMmSs(finalSec), strokes, spm: avgSpm, kcal: estKcal, at: new Date().toLocaleDateString('en-NZ') });
       renderHistory();
       await sendPayload(payload);
-      isEndingSession = false;
     }
 
     async function sendPayload(payload, fromQueue = false) {
@@ -514,6 +731,7 @@
           statusEl.className = 'save-status ok';
           statusEl.textContent = `Saved to Rower tab (${data.timestamp})`;
           document.getElementById('statusNote').textContent = 'Session saved.';
+          playCue('saved');
           return true;
         }
         throw new Error(data.error || 'Server rejected payload');
@@ -525,7 +743,18 @@
           renderQueueBar();
         }
         statusEl.className = 'save-status err';
-        statusEl.textContent = `Queued offline (${err.message})`; document.getElementById('statusNote').textContent = 'Queued for retry.'; return false; } }  function renderQueueBar() { const queue = loadJson(QUEUE_KEY, []); const bar = document.getElementById('queueBar'); if (queue.length > 0) { bar.classList.remove('hidden'); document.getElementById('queueText').textContent = `${queue.length} queued session(s)`;
+        statusEl.textContent = `Queued offline (${err.message})`;
+        document.getElementById('statusNote').textContent = 'Queued for retry.';
+        return false;
+      }
+    }
+
+    function renderQueueBar() {
+      const queue = loadJson(QUEUE_KEY, []);
+      const bar = document.getElementById('queueBar');
+      if (queue.length > 0) {
+        bar.classList.remove('hidden');
+        document.getElementById('queueText').textContent = `${queue.length} queued session(s)`;
       } else {
         bar.classList.add('hidden');
       }
@@ -557,7 +786,7 @@
         return;
       }
       el.innerHTML = hist.map(h =>
-        `<div class="history-item"><span>${h.at} •${h.time}</span><span>${h.strokes} str • ${h.spm} SPM</span></div>`
+        `<div class="history-item"><span>${h.at} • ${h.time}</span><span>${h.strokes} str • ${h.spm} SPM</span></div>`
       ).join('');
     }
 
